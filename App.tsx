@@ -1,6 +1,6 @@
 
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import type { Bill, Booking, View } from './types';
+import type { Bill, Booking, View, Customer } from './types';
 import useBills from './hooks/useBills';
 import useServices from './hooks/useServices';
 import useBookings from './hooks/useBookings';
@@ -340,6 +340,45 @@ const App: React.FC = () => {
       }
   };
 
+  // --- Cascade Update Customer Logic ---
+  const handleCustomerUpdateCascade = (oldName: string, customerData: Customer) => {
+      // 1. Update (or Create if virtual) the Profile
+      if (customerData.id) {
+          updateCustomer(customerData);
+      } else {
+          // If editing a "virtual" customer (from bills), we create a real profile now
+          const { id, ...dataWithoutId } = customerData;
+          addCustomer(dataWithoutId);
+      }
+
+      // 2. Cascade Update to Bills & Bookings
+      const normalizedOld = oldName.trim().toLowerCase();
+      const normalizedNew = customerData.name.trim();
+
+      // Only perform cascade if name changed
+      if (normalizedOld !== normalizedNew.toLowerCase()) {
+           let billUpdatedCount = 0;
+           // Update Bills
+           bills.forEach(b => {
+               if (b.customerName.trim().toLowerCase() === normalizedOld) {
+                   updateBill({ ...b, customerName: normalizedNew });
+                   billUpdatedCount++;
+               }
+           });
+           
+           // Update Bookings
+           bookings.forEach(b => {
+               if (b.customerName.trim().toLowerCase() === normalizedOld) {
+                   updateBooking({ ...b, customerName: normalizedNew });
+               }
+           });
+           
+           if (billUpdatedCount > 0) {
+               console.log(`Updated ${billUpdatedCount} bills for customer rename.`);
+           }
+      }
+  };
+
   // --- Cascade Delete Customer Logic ---
   const handleFullCustomerDelete = (customer: { id?: string, name: string }) => {
       // 1. Delete all bills for this customer
@@ -461,7 +500,7 @@ const App: React.FC = () => {
           bills={bills} 
           customers={customers}
           onAddCustomer={addCustomer}
-          onUpdateCustomer={updateCustomer}
+          onUpdateCustomer={handleCustomerUpdateCascade}
           onDeleteCustomer={handleFullCustomerDelete}
         />;
       case 'revenue-calendar':
