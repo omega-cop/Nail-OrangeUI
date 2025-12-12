@@ -1,3 +1,4 @@
+
 import React, { useMemo, useState, useEffect } from 'react';
 import type { Bill, Customer } from '../types';
 import { formatCurrency, formatDateTime } from '../utils/dateUtils';
@@ -23,7 +24,7 @@ interface CustomerListProps {
     bills: Bill[];
     customers: Customer[];
     onAddCustomer: (customer: Omit<Customer, 'id'>) => void;
-    onUpdateCustomer: (customer: Customer) => void;
+    onUpdateCustomer: (oldName: string, customer: Customer) => void; // Updated signature
     onDeleteCustomer: (customer: CustomerStat) => void;
 }
 
@@ -191,8 +192,6 @@ const CustomerList: React.FC<CustomerListProps> = ({
                     onClose={() => setSelectedCustomer(null)}
                     onUpdate={onUpdateCustomer}
                     onDelete={onDeleteCustomer}
-                    // If customer doesn't have ID, we need to create it when they edit
-                    onCreate={(data) => onAddCustomer(data)}
                 />
             )}
 
@@ -264,25 +263,23 @@ const CustomerEditModal: React.FC<CustomerEditModalProps> = ({ onClose, onSave, 
 interface CustomerDetailModalProps {
     customerStat: CustomerStat;
     onClose: () => void;
-    onUpdate: (customer: Customer) => void;
+    onUpdate: (oldName: string, customer: Customer) => void;
     onDelete: (customer: CustomerStat) => void;
-    onCreate: (data: {name: string, phone: string, dob: string}) => void;
 }
 
-const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customerStat, onClose, onUpdate, onDelete, onCreate }) => {
+const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customerStat, onClose, onUpdate, onDelete }) => {
     const [isEditing, setIsEditing] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
     const handleSaveEdit = (data: {name: string, phone: string, dob: string}) => {
-        if (customerStat.id) {
-            // Update existing
-            onUpdate({ id: customerStat.id, ...data });
-        } else {
-            // Create new (because this customer existed only in bills)
-            onCreate(data);
-        }
+        const updatedCustomerObj = {
+            id: customerStat.id || '', // Empty ID signals it's a new profile from virtual or existing
+            ...data
+        };
+        // Use old name from customerStat to find and replace bills
+        onUpdate(customerStat.name, updatedCustomerObj);
+        
         setIsEditing(false);
-        // We close the main modal because the list needs to refresh to show new data passed via props
         onClose(); 
     };
 
