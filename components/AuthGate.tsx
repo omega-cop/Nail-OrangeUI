@@ -15,6 +15,7 @@ import {
   type Account,
   type AuthSession,
 } from '../lib/auth';
+import type { PasswordLinkStage } from '../lib/passwordLink';
 
 const cardStyle = 'w-full max-w-sm rounded-3xl border border-pink-100 bg-white p-6 shadow-floating sm:p-8';
 const inputStyle = 'mt-1 w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-pink-500';
@@ -142,7 +143,55 @@ function VerifyScreen({ user, unavailable, busy, notice, run }: AuthActions & { 
   );
 }
 
-function AccountDialog({ user, close, busy, notice, run, clearNotice }: AuthActions & { user: Account; close: () => void }) {
+function usePasswordLink(user: Account) {
+  const active = useRef<AbortController | null>(null);
+  const [stage, setStage] = useState<PasswordLinkStage | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+
+  useEffect(() => () => {
+    const attempt = active.current;
+    active.current = null;
+    attempt?.abort();
+  }, []);
+
+  async function start(password: string) {
+    if (active.current) return false;
+    const attempt = new AbortController();
+    active.current = attempt;
+    setNotice(null);
+    setStage('reauthenticating');
+    try {
+      const text = await linkPassword(user, password, attempt.signal, next => {
+        if (active.current === attempt) setStage(next);
+      });
+      if (active.current !== attempt) return false;
+      setNotice({ text });
+      return true;
+    } catch (error) {
+      if (active.current === attempt) setNotice({ text: authErrorMessage(error, true), error: true });
+      return false;
+    } finally {
+      if (active.current === attempt) {
+        active.current = null;
+        setStage(null);
+      }
+    }
+  }
+
+  return {
+    stage,
+    notice,
+    start,
+    cancel: () => active.current?.abort(),
+    clearNotice: () => setNotice(null),
+  };
+}
+
+function AccountDialog({ user, close, busy, notice, run, clearNotice, passwordLink }: AuthActions & {
+  user: Account;
+  close: () => void;
+  passwordLink: ReturnType<typeof usePasswordLink>;
+}) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<'google' | 'password' | null>(null);
   const [continueGoogleLink, setContinueGoogleLink] = useState<(() => Promise<string>) | null>(null);
@@ -156,6 +205,7 @@ function AccountDialog({ user, close, busy, notice, run, clearNotice }: AuthActi
 
   function changeMode(next: typeof mode) {
     clearNotice();
+    passwordLink.clearNotice();
     setContinueGoogleLink(null);
     setMode(next);
   }
@@ -171,7 +221,7 @@ function AccountDialog({ user, close, busy, notice, run, clearNotice }: AuthActi
         setContinueGoogleLink(() => proceed);
       }, true);
     } else if (mode === 'password') {
-      void run(() => linkPassword(user, password), true).then(success => {
+      void passwordLink.start(password).then(success => {
         if (success) setMode(null);
       });
     }
@@ -191,7 +241,7 @@ function AccountDialog({ user, close, busy, notice, run, clearNotice }: AuthActi
         <li>Google · {hasGoogle ? 'Đã liên kết' : 'Chưa liên kết'}</li>
       </ul>
 
-      <fieldset disabled={busy} className="space-y-3">
+      <fieldset disabled={busy || passwordLink.stage !== null} className="space-y-3">
         {!mode && hasPassword && !hasGoogle && (
           <button className={secondaryButton} onClick={() => changeMode('google')}>Liên kết Google</button>
         )}
@@ -220,28 +270,44 @@ function AccountDialog({ user, close, busy, notice, run, clearNotice }: AuthActi
                 </button>
               </form>
             )}
-            <button className={textButton} onClick={() => changeMode(null)}>Hủy thao tác</button>
+            {!passwordLink.stage && (
+              <button className={textButton} onClick={() => changeMode(null)}>Hủy thao tác</button>
+            )}
           </>
         )}
         {!mode && (
           <button className={secondaryButton} onClick={() => void run(() => signOutAccount(user))}>Đăng xuất</button>
         )}
       </fieldset>
-      <AuthNotice notice={notice} busy={busy} />
+      {passwordLink.stage === 'reauthenticating' && (
+        <button className={`${textButton} mt-3`} onClick={passwordLink.cancel}>Hủy thao tác</button>
+      )}
+      {passwordLink.stage === 'waiting-for-firebase' ? (
+        <p role="status" className="mt-4 text-sm text-gray-700">
+          Firebase đang xác nhận liên kết. Bạn có thể đóng hộp thoại và kiểm tra lại sau.
+        </p>
+      ) : (
+        <AuthNotice notice={passwordLink.notice ?? notice} busy={busy || passwordLink.stage !== null} />
+      )}
     </dialog>
   );
 }
 
 function SignedInApp({ user, ...actions }: AuthActions & { user: Account }) {
   const [accountOpen, setAccountOpen] = useState(false);
+  const passwordLink = usePasswordLink(user);
   function openAccount() {
     actions.clearNotice();
     setAccountOpen(true);
   }
+  function closeAccount() {
+    if (passwordLink.stage === 'reauthenticating') passwordLink.cancel();
+    setAccountOpen(false);
+  }
   return (
     <>
       <App uid={user.uid} onOpenAccount={openAccount} />
-      {accountOpen && <AccountDialog user={user} {...actions} close={() => setAccountOpen(false)} />}
+      {accountOpen && <AccountDialog user={user} {...actions} close={closeAccount} passwordLink={passwordLink} />}
     </>
   );
 }

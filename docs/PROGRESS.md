@@ -44,7 +44,7 @@ Chạy Chrome headless với hồ sơ cô lập và dữ liệu giả trên bả
 - Dữ liệu mới và trạng thái nhắc hẹn lưu theo UID trên từng trình duyệt. UID mới có danh mục và dịch vụ mẫu từ ứng dụng, với hóa đơn, lịch hẹn và khách hàng trống. Đăng xuất hoặc đổi UID bỏ state và thao tác in/xuất ảnh đang chờ. Các khóa legacy được giữ nguyên. Xuất JSON chỉ lấy dữ liệu của UID hiện tại và khôi phục JSON tạm dừng đến giai đoạn Migration.
 - Google dùng popup với callback trên `nail--dev.firebaseapp.com`. Kiểm tra thực tế từ localhost đã thấy Google nhận URL callback của DEV. Giữ cấu hình dịch vụ hiện tại và chờ nghiệm thu Google trên Chrome và Safari/iOS PWA. [Firebase Authentication](https://firebase.google.com/docs/auth/web/redirect-best-practices)
 
-### Kết quả kiểm thử giai đoạn 2
+### Kết quả kiểm thử ban đầu giai đoạn 2
 
 | Môi trường và hạng mục | Kết quả | Ghi chú |
 | --- | --- | --- |
@@ -73,4 +73,52 @@ Chạy Chrome headless với hồ sơ cô lập và dữ liệu giả trên bả
 3. Thử tải lại, mở tab mới, đóng/mở trình duyệt và đăng xuất liên tab với tùy chọn ghi nhớ. Tạo dữ liệu giả dưới A, chuyển sang B rồi quay lại A. Kiểm tra dữ liệu A vẫn thuộc A và dữ liệu legacy giữ nguyên.
 4. Thử liên kết Google vào A, thêm Email/Mật khẩu cho một tài khoản Google thử riêng và đăng nhập lại bằng cả hai phương thức. Đối chiếu UID trong Firebase Console DEV. Thử credential đã thuộc B để xác nhận liên kết dừng và hai UID được giữ nguyên. Lặp lại các bước OAuth trên Safari/iOS PWA trước khi nghiệm thu.
 
-Khi tiếp tục trên máy nhà, cập nhật nhánh `develop` từ `origin`, dùng cấu hình DEV trong `.env.local` và thực hiện checklist trên. Ưu tiên xác nhận build Preview, thư thật, callback OAuth chiều về và luồng Google → Email/Mật khẩu trên DEV. Theo dõi lỗi icon PWA 192×192 và kiểm tra Safari/iOS PWA. Firestore CRUD và Migration JSON tiếp tục chờ phê duyệt.
+### AUTH-BUG-001 · Google → Email/Mật khẩu
+
+- Kết quả người dùng báo trên baseline `b113ae3`. AUTH-01, AUTH-02, AUTH-04 và AUTH-05 đạt. AUTH-03 liên kết thành công, còn thiếu UID trước liên kết để đối chiếu. AUTH-06 lỗi chờ kéo dài và vẫn chờ nghiệm thu sau bản sửa local. GitHub/Vercel xác nhận Preview của baseline triển khai thành công.
+- Chrome với hồ sơ cô lập và phiên Google giả lập tái hiện được bước chờ. Popup tới Google, phát cảnh báo COOP, `reauthenticateWithPopup` tiếp tục chờ Auth event và nút Hủy bị khóa trên baseline. Không có request `accounts:signInWithIdp` hoặc `accounts:signUp` trong lần tái hiện này. `AuthGate.run` chỉ giải phóng loading khi Promise gộp hoàn tất. Chưa có trace mạng của phiên người dùng để kết luận vì sao callback Google chưa hoàn tất trong lần báo lỗi.
+- Dòng 8163 của bundle đọc `window.closed` khi SDK kiểm tra popup, dòng 8810 gọi `window.close()` khi dọn popup. Localhost và Firebase DEV auth handler/iframe trả HTTP 200, không có COOP hay COEP. Google OAuth 302/200 có `Cross-Origin-Opener-Policy-Report-Only: same-origin`. Repo không khai báo các header này trong Vite hay cấu hình Vercel. Preview chuyển hướng 302 sang Vercel SSO, nên chưa đọc được header HTML của app. Report-only chỉ báo cáo. Giữ cấu hình header hiện tại vì chưa có bằng chứng cần `same-origin-allow-popups`. [COOP](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cross-Origin-Opener-Policy)
+- SDK 13.4.0 kiểm tra provider rồi gọi `accounts:signUp` với email, mật khẩu và ID token của UID đã xác thực lại. Đây là endpoint Identity Platform hướng dẫn dùng khi bật Email enumeration protection. DEV trả HTTP 400 `INVALID_LOGIN_CREDENTIALS` với email giả, phù hợp với cơ chế này. Endpoint đọc cờ cấu hình trả 403 khi thiếu quyền IAM. Auth Emulator 15.38.0 kiểm tra email trùng trước khi đọc ID token nên có thể trả `EMAIL_EXISTS` cho email của chính UID. Chưa quan sát phản hồi của DEV cho request liên kết thật của AUTH-06. [Identity Platform](https://docs.cloud.google.com/identity-platform/docs/admin/email-enumeration-protection) · [Mã Auth Emulator](https://github.com/firebase/firebase-tools/blob/v15.38.0/src/emulator/auth/operations.ts#L200-L229)
+- Bản sửa local cho phép hủy bước chờ Google hoặc tự dừng chờ sau 120 giây. Callback về muộn không thể kích hoạt ghi mật khẩu. SDK không cung cấp handle hủy popup, nên cửa sổ Google có thể cần đóng thủ công. Sau khi SDK bắt đầu liên kết, qua 15 giây giao diện hiển thị trạng thái chờ Firebase và cho đóng hộp thoại. Khóa theo UID giữ đến khi SDK trả kết quả, dùng thêm Web Locks cho các tab cùng origin khi trình duyệt hỗ trợ. Lỗi mạng hoặc lỗi nội bộ trong bước ghi có thể để lại kết quả chưa rõ. App chặn gửi lại trong trang hiện tại và yêu cầu kiểm tra phương thức đăng nhập trước khi thử lại. SDK kiểm tra provider trước mỗi yêu cầu ghi mới.
+- Kiểm thử local qua type-check app/Node, `npm test` (10 ca) và build PWA (7 mục precache). Chrome với SDK thật và phản hồi Auth giả lập qua các tình huống hủy khi popup chờ, callback về muộn, sai UID, `EMAIL_EXISTS`, và ghi chậm rồi thành công với một request liên kết. Người dùng đã xác nhận retest trên DEV.
+
+### Kết quả nghiệm thu Firebase DEV do người dùng xác nhận
+
+| Hạng mục | Kết quả |
+| --- | --- |
+| AUTH-01, AUTH-02, AUTH-04, AUTH-05 | PASS. |
+| AUTH-03 | PASS liên kết Email/Mật khẩu → Google. Còn thiếu UID trước liên kết để đối chiếu. |
+| AUTH-06 và AUTH-BUG-001 | PASS retest DEV 7/7, gồm hủy, liên kết Email/Mật khẩu, giữ UID và đăng nhập lại bằng cả hai phương thức. |
+| AUTH-07 | PASS luồng chính quên mật khẩu và đặt lại mật khẩu. Còn thiếu bằng chứng bổ sung cho các ca ngoài luồng chính. |
+| AUTH-08, AUTH-09 | PASS 7/7 cho từng hạng mục quản lý phiên và cách ly dữ liệu local theo UID. |
+
+### AUTH-10 · Xung đột tài khoản và bảo toàn dữ liệu
+
+Đã review toàn bộ thay đổi Authentication từ `0cdd674` đến working tree trên `develop`. Các nhánh xử lý lỗi dừng thao tác và hiển thị thông báo. App không dùng lại credential trong lỗi để đăng nhập, không hợp nhất hai UID, không xóa tài khoản hoặc gỡ provider. Cây nghiệp vụ được dựng lại khi đổi UID. Xuất JSON lấy dữ liệu của phiên hiện tại và khôi phục legacy vẫn chờ Migration.
+
+Kiểm thử qua Chrome cô lập, Firebase SDK 13.4.0 và Auth Emulator 15.38.0 với callback Google giả lập. Các ca dưới đây so sánh UID, provider và dữ liệu trước/sau trên tài khoản giả. Kết quả AUTH-10 chưa được xác nhận trên Firebase DEV thực tế.
+
+| Mã lỗi | Kết quả trên Emulator |
+| --- | --- |
+| `auth/credential-already-in-use` | PASS. Từ chối Google credential đã thuộc UID khác, giữ hai tài khoản. |
+| `auth/email-already-in-use` | PASS nhánh lỗi ở đăng ký và hai chiều liên kết. Trường hợp thêm mật khẩu cùng email vẫn phản ánh giới hạn `EMAIL_EXISTS` của Emulator. |
+| `auth/account-exists-with-different-credential` | PASS. Cùng email với IdP giả lập chưa xác minh trả `needConfirmation`. App giữ trạng thái đăng xuất và hướng dẫn đăng nhập bằng phương thức cũ. |
+| `auth/provider-already-linked` | PASS sau bản sửa đối với provider đã được thêm trước lúc xác nhận. Luồng Google dừng trước popup và bước ghi. Khi thêm mật khẩu, SDK phát hiện provider đã có và không gửi `accounts:signUp`. |
+| `auth/user-mismatch` | PASS. Chọn Google thuộc UID khác khi xác thực lại. UID hiện tại giữ nguyên và không gửi yêu cầu ghi mật khẩu. |
+
+- Bản cũ cho xác nhận Google từ hộp thoại đã cũ và Emulator thay thế provider trên cùng UID. Bản sửa trong `lib/auth.ts` tải lại hồ sơ tại bước xác nhận, đối chiếu phiên và email, kiểm tra thời hạn xác thực lại và dừng nếu provider Google đã có. Retest giữ provider đã liên kết.
+- Cả bảy khóa Local Storage legacy giữ nguyên từng byte, với 0 lần ứng dụng truy cập các khóa đó. 14 khóa nghiệp vụ và nhắc hẹn của hai UID thử cũng giữ nguyên. Các tài khoản DEV hiện tại không tham gia kiểm thử.
+- Giới hạn còn lại ở backend. Emulator cho thay provider nếu phiên khác thêm Google sau khi popup đã mở. Bước đọc trước popup không bảo đảm chống ghi đồng thời ở backend. Đăng nhập Google bằng email đã xác minh cũng có thể được Firebase tự gắn provider vào UID hiện có theo chính sách IdP đáng tin cậy. Đã thấy Emulator giữ cùng UID và mật khẩu trong ca này. Cần kiểm chứng hành vi DEV bằng tài khoản thử riêng trước khi chốt AUTH-10. [Firebase về các nhà cung cấp đáng tin cậy](https://firebase.google.com/docs/auth/users#verified_email_addresses)
+- `npm test` 10/10, type-check ứng dụng và cấu hình Node, build Vite/PWA với 7 mục precache và `git diff --check` đều qua. AUTH-10 mới đạt các ca xung đột trên Emulator, còn chờ đối chiếu hành vi backend trên DEV.
+
+### Bàn giao cuối ngày 03/12/2026 · Tiếp tục ngày 04/12/2026
+
+Người dùng duyệt commit WIP `WIP: Harden authentication linking and conflict handling` và push `origin/develop` sau khi qua kiểm tra. Preview chỉ dùng để kiểm thử Firebase DEV. **Giai đoạn 2 còn chờ nghiệm thu.** AUTH-11 và AUTH-12 chưa nghiệm thu. Firestore, Migration và Production tiếp tục chờ phê duyệt riêng.
+
+Kiểm tra trước bàn giao đạt 10/10 regression test, type-check app và Node, build Vite/PWA với 7 mục precache và `git diff --check`. Build vẫn có cảnh báo Tailwind và kích thước bundle. Đã rà soát diff và các file mới, xác nhận `.env.local` bị Git ignore và không phát hiện credential, token, mật khẩu, backup hay dữ liệu khách hàng trong các thay đổi đưa vào commit.
+
+1. **Đồng bộ máy tiếp theo.** Kiểm tra working tree, chuyển sang `develop` khi an toàn rồi chạy `git pull --ff-only origin develop`. Dùng Node 24 theo `package.json` và chạy `npm ci --strict-allow-scripts`. Nếu chưa có `.env.local`, sao chép `.env.example` và điền sáu giá trị Firebase Web App của `nail--dev` từ Console. Dùng `npm.cmd` trên Windows nếu PowerShell chặn `npm.ps1`. Khởi chạy local và đối chiếu commit trên Vercel Preview. Dữ liệu Local Storage gắn với trình duyệt và origin của máy đã dùng.
+2. **Ưu tiên kiểm chứng AUTH-10 trên DEV.** Dùng tài khoản thử riêng và dữ liệu giả. So sánh UID và provider trước/sau các ca xung đột, đặc biệt khi một phiên thêm Google sau khi popup của phiên khác đã mở và khi Google đáng tin cậy trùng email. Bảo toàn hai tài khoản DEV đang dùng và dữ liệu legacy. Ghi kết quả trên DEV cạnh kết quả Emulator.
+3. **Bổ sung bằng chứng AUTH-03 và AUTH-07.** Ghi UID trước và sau liên kết Email/Mật khẩu → Google, rồi đối chiếu khi đăng nhập lại. Với quên mật khẩu, kiểm tra email không tồn tại vẫn nhận thông báo chung, link đã dùng hoặc hết hạn bị từ chối, mật khẩu cũ bị từ chối và mật khẩu mới đăng nhập được. Ghi lại kết quả đã ẩn thông tin xác thực.
+4. **Thực hiện checklist AUTH-11 và AUTH-12.** Đối chiếu tiêu chí gốc trước khi thử vì repo chưa ghi chi tiết theo hai mã này. Hoàn tất các ca còn mở trên Preview, Safari/iOS PWA và thiết bị thật theo checklist giai đoạn 2. Theo dõi icon PWA `192×192` và các lỗi baseline đã ghi ở trên.
+5. **Chốt giai đoạn 2 sau khi có đủ bằng chứng và phê duyệt.** Cập nhật kết quả theo môi trường và các giới hạn còn hiệu lực trước khi xem xét bước Firestore.

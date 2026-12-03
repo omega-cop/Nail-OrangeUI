@@ -22,6 +22,7 @@ import {
 } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
 import { firebaseApp } from './firebase';
+import { runPasswordLink, type PasswordLinkStage } from './passwordLink';
 
 const auth = initializeAuth(firebaseApp, {
   persistence: [browserLocalPersistence, browserSessionPersistence],
@@ -189,23 +190,45 @@ export async function prepareGoogleLink(user: Account, password: string) {
   requireVerifiedUser(user);
   const expiresAt = Date.now() + 5 * 60 * 1000;
 
-  // A separate click opens the popup with a fresh browser user gesture.
+  // Recheck the provider on confirmation, since another session can link it meanwhile.
   return async () => {
     requireVerifiedUser(user);
+    await reload(user);
+    if (requireVerifiedUser(user) !== email) {
+      throw new FirebaseError('auth/session-changed', '');
+    }
     if (Date.now() >= expiresAt) throw new FirebaseError('auth/requires-recent-login', '');
+    if (user.providerData.some(provider => provider.providerId === GoogleAuthProvider.PROVIDER_ID)) {
+      throw new FirebaseError('auth/provider-already-linked', '');
+    }
     const result = await linkWithPopup(user, googleProvider());
     return finishLink(user, result.user, 'Đã liên kết Google.');
   };
 }
 
-export async function linkPassword(user: Account, password: string) {
+export async function linkPassword(
+  user: Account,
+  password: string,
+  signal: AbortSignal,
+  onStage: (stage: PasswordLinkStage) => void,
+) {
   const email = requireVerifiedUser(user);
-  await reauthenticateWithPopup(user, googleProvider());
-  if (requireVerifiedUser(user) !== email) {
-    throw new FirebaseError('auth/session-changed', '');
-  }
-  const result = await linkWithCredential(user, EmailAuthProvider.credential(email, password));
-  return finishLink(user, result.user, 'Đã liên kết Email/Mật khẩu.');
+  return runPasswordLink({
+    uid: user.uid,
+    signal,
+    onStage,
+    reauthenticate: async () => {
+      const { user: reauthenticated } = await reauthenticateWithPopup(user, googleProvider());
+      if (reauthenticated.uid !== user.uid) throw new FirebaseError('auth/user-mismatch', '');
+    },
+    link: async () => {
+      if (requireVerifiedUser(user) !== email) {
+        throw new FirebaseError('auth/session-changed', '');
+      }
+      const result = await linkWithCredential(user, EmailAuthProvider.credential(email, password));
+      return finishLink(user, result.user, 'Đã liên kết Email/Mật khẩu.');
+    },
+  });
 }
 
 function finishLink(user: Account, linkedUser: User, message: string) {
@@ -250,6 +273,16 @@ export function authErrorMessage(error: unknown, linking = false): string {
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
       return 'Đã đóng cửa sổ Google. Bạn có thể thử lại.';
+    case 'auth/password-link-cancelled':
+      return 'Đã dừng liên kết. Bạn có thể đóng cửa sổ Google nếu còn mở.';
+    case 'auth/password-link-google-timeout':
+      return 'Google chưa trả kết quả xác thực. Hãy đóng cửa sổ Google và thử lại.';
+    case 'auth/password-link-in-progress':
+      return 'Một yêu cầu liên kết đang xử lý cho tài khoản này. Hãy kiểm tra lại sau.';
+    case 'auth/password-link-email-exists':
+      return 'Firebase từ chối liên kết vì email đã tồn tại. Hãy kiểm tra phương thức đăng nhập của tài khoản hiện tại.';
+    case 'auth/password-link-unconfirmed':
+      return 'Chưa xác nhận được kết quả liên kết. Hãy tải lại trang và kiểm tra phương thức đăng nhập trước khi thử lại.';
     case 'auth/unauthorized-domain':
       return 'Tên miền này chưa được phép dùng Google trên Firebase DEV.';
     case 'auth/web-storage-unsupported':
