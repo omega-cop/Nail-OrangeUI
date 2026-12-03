@@ -12,20 +12,20 @@ import Dashboard from './components/Dashboard';
 import ServiceManager from './components/ServiceManager';
 import CustomerList from './components/CustomerList';
 import RevenueCalendar from './components/RevenueCalendar';
-import { ListBulletIcon, TagIcon, HomeIcon, UsersIcon, CloudArrowDownIcon, CloudArrowUpIcon, Cog6ToothIcon, SwatchIcon, BellIcon, ArrowRightOnRectangleIcon, CheckIcon, TrashIcon } from './components/icons';
+import { ListBulletIcon, TagIcon, HomeIcon, UsersIcon, CloudArrowDownIcon, Cog6ToothIcon, SwatchIcon, BellIcon, ArrowRightOnRectangleIcon, CheckIcon, TrashIcon } from './components/icons';
 import { formatSpecificDateTime } from './utils/dateUtils';
+import { accountStorageKey } from './lib/accountStorage';
 
-const NOTIFIED_BOOKINGS_KEY = 'nailSpaNotifiedBookings';
-
-const App: React.FC = () => {
-  const { bills, addBill, updateBill, deleteBill, restoreBills } = useBills();
+const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpenAccount }) => {
+  const notifiedBookingsKey = accountStorageKey(uid, 'nailSpaNotifiedBookings');
+  const { bills, addBill, updateBill, deleteBill } = useBills(uid);
   const { 
-      services, addService, updateService, deleteService, restoreServices,
-      categories, addCategory, updateCategory, deleteCategory, restoreCategories, reorderCategories
-  } = useServices();
-  const { bookings, addBooking, updateBooking, deleteBooking } = useBookings();
-  const { customers, addCustomer, updateCustomer, deleteCustomer } = useCustomers();
-  const { shopName, updateShopName, billTheme, updateBillTheme } = useShopSettings();
+      services, addService, updateService, deleteService,
+      categories, addCategory, updateCategory, deleteCategory, reorderCategories
+  } = useServices(uid);
+  const { bookings, addBooking, updateBooking, deleteBooking } = useBookings(uid);
+  const { customers, addCustomer, updateCustomer, deleteCustomer } = useCustomers(uid);
+  const { shopName, updateShopName, billTheme, updateBillTheme } = useShopSettings(uid);
   
   const [currentView, setCurrentView] = useState<View>('dashboard');
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
@@ -54,7 +54,7 @@ const App: React.FC = () => {
   // but we CAN catch up on missed notifications.
   const [notifiedBookingIds, setNotifiedBookingIds] = useState<Set<string>>(() => {
       try {
-          const stored = localStorage.getItem(NOTIFIED_BOOKINGS_KEY);
+          const stored = localStorage.getItem(notifiedBookingsKey);
           return stored ? new Set(JSON.parse(stored)) : new Set();
       } catch {
           return new Set();
@@ -63,8 +63,12 @@ const App: React.FC = () => {
 
   // Effect to save notified IDs
   useEffect(() => {
-      localStorage.setItem(NOTIFIED_BOOKINGS_KEY, JSON.stringify([...notifiedBookingIds]));
-  }, [notifiedBookingIds]);
+      try {
+          localStorage.setItem(notifiedBookingsKey, JSON.stringify([...notifiedBookingIds]));
+      } catch (error) {
+          console.error("Error saving booking reminders", error);
+      }
+  }, [notifiedBookingIds, notifiedBookingsKey]);
   
   // Snooze Logic
   const [isSnoozeMode, setIsSnoozeMode] = useState(false);
@@ -73,7 +77,6 @@ const App: React.FC = () => {
   // Persist Tab Selection in BillList
   const [activeListTab, setActiveListTab] = useState<'bills' | 'bookings'>('bills');
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
   const createModeRef = useRef<'bill' | 'booking'>('bill');
 
@@ -152,20 +155,13 @@ const App: React.FC = () => {
 
   const handleDownloadData = useCallback(() => {
     try {
-      const billsData = localStorage.getItem('nailSpaBills') || '[]';
-      const servicesData = localStorage.getItem('nailSpaServices') || '[]';
-      const categoriesData = localStorage.getItem('nailSpaCategories') || '[]';
-      const settingsData = localStorage.getItem('nailSpaShopSettings') || '{"shopName": "Nail Spa"}';
-      const bookingsData = localStorage.getItem('nailSpaBookings') || '[]';
-      const customersData = localStorage.getItem('nailSpaCustomers') || '[]';
-      
       const backupData = {
-        bills: JSON.parse(billsData),
-        services: JSON.parse(servicesData),
-        categories: JSON.parse(categoriesData),
-        settings: JSON.parse(settingsData),
-        bookings: JSON.parse(bookingsData),
-        customers: JSON.parse(customersData)
+        bills,
+        services,
+        categories,
+        settings: { shopName, billTheme },
+        bookings,
+        customers,
       };
 
       const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
@@ -184,53 +180,7 @@ const App: React.FC = () => {
       console.error("Failed to download data", error);
       alert("Đã xảy ra lỗi khi tải xuống dữ liệu.");
     }
-  }, []);
-
-  const handleTriggerUpload = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const text = e.target?.result as string;
-        const data = JSON.parse(text);
-
-        if (Array.isArray(data.bills) && Array.isArray(data.services)) {
-          if (window.confirm('Thao tác này sẽ ghi đè lên toàn bộ dữ liệu hiện tại. Bạn có chắc chắn muốn tiếp tục không?')) {
-            restoreBills(data.bills);
-            restoreServices(data.services);
-            if (data.categories && Array.isArray(data.categories)) {
-                restoreCategories(data.categories);
-            }
-            if (data.settings) {
-                if (data.settings.shopName) updateShopName(data.settings.shopName);
-                if (data.settings.billTheme) updateBillTheme(data.settings.billTheme);
-            }
-            // Note: Currently restore functions for bookings/customers are not exposed from hooks but data structure supports it.
-            // For a production app, we should add restoreBookings and restoreCustomers to hooks.
-            alert('Dữ liệu đã được khôi phục thành công.');
-            window.location.reload(); 
-          }
-        } else {
-          alert('Tệp không hợp lệ. Vui lòng đảm bảo tệp chứa dữ liệu hóa đơn và dịch vụ.');
-        }
-      } catch (error) {
-        console.error("Failed to upload data", error);
-        alert('Đã xảy ra lỗi khi đọc tệp. Tệp có thể bị hỏng hoặc không đúng định dạng.');
-      } finally {
-        setIsSettingsMenuOpen(false);
-        if(event.target) {
-            event.target.value = '';
-        }
-      }
-    };
-    reader.readAsText(file);
-  };
+  }, [bills, services, categories, shopName, billTheme, bookings, customers]);
 
   // Handlers for Shop Name Editing
   const openShopNameEditor = () => {
@@ -512,7 +462,8 @@ const App: React.FC = () => {
             onEdit={handleEditBill} 
             onDelete={deleteBill} 
             onAddNew={handleAddNewBill}
-            shopName={shopName} 
+            shopName={shopName}
+            billTheme={billTheme}
             initialDate={targetDate}
             onClearTargetDate={() => setTargetDate(null)}
             
@@ -543,14 +494,6 @@ const App: React.FC = () => {
 
   return (
     <div className="min-h-screen font-sans text-text-main flex flex-col selection:bg-primary/20">
-      <input 
-        type="file" 
-        ref={fileInputRef} 
-        onChange={handleFileUpload}
-        accept=".json"
-        className="hidden"
-      />
-      
       {/* Shop Name Edit Modal */}
       {isEditingShopName && (
         <div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
@@ -767,13 +710,6 @@ const App: React.FC = () => {
                         <CloudArrowDownIcon className="w-5 h-5 text-primary" />
                         <span>Sao lưu dữ liệu</span>
                       </button>
-                      <button 
-                        onClick={handleTriggerUpload}
-                        className="w-full text-left flex items-center gap-3 px-3 py-2.5 text-sm text-text-main rounded-2xl hover:bg-gray-50 transition-colors"
-                      >
-                         <CloudArrowUpIcon className="w-5 h-5 text-primary" />
-                        <span>Khôi phục dữ liệu</span>
-                      </button>
                       
                       <div className="border-t border-gray-100 my-2"></div>
                       
@@ -789,6 +725,17 @@ const App: React.FC = () => {
                       >
                         <SwatchIcon className="w-5 h-5 text-primary" />
                         <span>Mẫu Hóa Đơn</span>
+                      </button>
+                      <div className="border-t border-gray-100 my-2"></div>
+                      <button
+                        onClick={() => {
+                          setIsSettingsMenuOpen(false);
+                          onOpenAccount();
+                        }}
+                        className="w-full text-left flex items-center gap-3 px-3 py-2.5 text-sm text-text-main rounded-2xl hover:bg-gray-50 transition-colors"
+                      >
+                        <UsersIcon className="w-5 h-5 text-primary" />
+                        <span>Tài khoản</span>
                       </button>
                     </div>
                   </div>

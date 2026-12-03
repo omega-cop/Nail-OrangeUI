@@ -4,7 +4,6 @@ import type { Bill, Booking } from '../types';
 import { PencilIcon, TrashIcon, PlusIcon, MagnifyingGlassIcon, CalendarDaysIcon, XMarkIcon, ArrowUpIcon, BillIcon, ClockIcon, ArrowRightOnRectangleIcon, CheckIcon } from './icons';
 import { formatCurrency, formatDateTime, getBillDateCategory } from '../utils/dateUtils';
 import BillViewModal from './BillViewModal';
-import { useShopSettings } from '../hooks/useShopSettings';
 
 interface BillListProps {
   bills: Bill[];
@@ -12,6 +11,7 @@ interface BillListProps {
   onDelete: (id: string) => void;
   onAddNew: () => void; // This will now serve as "Add New Bill"
   shopName: string;
+  billTheme: string;
   initialDate?: string | null;
   onClearTargetDate?: () => void;
   
@@ -139,7 +139,7 @@ const formatBookingDateTime = (isoString: string): string => {
 };
 
 const BillList: React.FC<BillListProps> = ({ 
-    bills, onEdit, onDelete, onAddNew, shopName, initialDate, onClearTargetDate,
+    bills, onEdit, onDelete, onAddNew, shopName, billTheme, initialDate, onClearTargetDate,
     bookings = [], onEditBooking, onDeleteBooking, onConvertToBill, onAddNewBooking, initialTab = 'bills', onTabChange
 }) => {
   const [activeTab, setActiveTab] = useState<'bills' | 'bookings'>(initialTab);
@@ -154,9 +154,6 @@ const BillList: React.FC<BillListProps> = ({
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const observerTarget = useRef<HTMLDivElement>(null);
-
-  // Get theme from hook
-  const { billTheme } = useShopSettings();
 
   useEffect(() => {
     if (initialDate) {

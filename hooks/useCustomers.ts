@@ -1,13 +1,13 @@
 
 import { useState, useEffect, useCallback } from 'react';
+import { accountStorageKey } from '../lib/accountStorage';
 import type { Customer } from '../types';
 
-const CUSTOMERS_STORAGE_KEY = 'nailSpaCustomers';
-
-const useCustomers = () => {
+const useCustomers = (uid: string) => {
+  const customersKey = accountStorageKey(uid, 'nailSpaCustomers');
   const [customers, setCustomers] = useState<Customer[]>(() => {
     try {
-      const stored = localStorage.getItem(CUSTOMERS_STORAGE_KEY);
+      const stored = localStorage.getItem(customersKey);
       return stored ? JSON.parse(stored) : [];
     } catch (error) {
       console.error("Error reading customers from localStorage", error);
@@ -17,11 +17,11 @@ const useCustomers = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(CUSTOMERS_STORAGE_KEY, JSON.stringify(customers));
+      localStorage.setItem(customersKey, JSON.stringify(customers));
     } catch (error) {
       console.error("Error saving customers to localStorage", error);
     }
-  }, [customers]);
+  }, [customers, customersKey]);
 
   const addCustomer = useCallback((customerData: Omit<Customer, 'id'>) => {
     const newCustomer: Customer = {

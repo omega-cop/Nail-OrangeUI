@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { Bill } from '../types';
 import { formatCurrency, formatSpecificDateTime } from '../utils/dateUtils';
 import html2canvas from 'html2canvas';
@@ -13,7 +13,15 @@ interface BillViewModalProps {
 
 const BillViewModal: React.FC<BillViewModalProps> = ({ bill, onClose, shopName, billTheme = 'default' }) => {
   const printableContentRef = useRef<HTMLDivElement>(null);
+  const pendingPrintRef = useRef<{ popup: Window; close: () => void } | null>(null);
+  const captureRef = useRef<HTMLElement | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
+
+  useEffect(() => () => {
+    pendingPrintRef.current?.close();
+    captureRef.current?.remove();
+    captureRef.current = null;
+  }, []);
 
   const subTotal = bill.items.reduce((sum, item) => sum + item.price, 0);
   const discountAmount = bill.total < subTotal ? subTotal - bill.total : 0;
@@ -75,13 +83,18 @@ const BillViewModal: React.FC<BillViewModalProps> = ({ bill, onClose, shopName, 
 
   const handlePrint = () => {
     const content = printableContentRef.current;
-    if (content) {
+    if (content && (!pendingPrintRef.current || pendingPrintRef.current.popup.closed)) {
       const printWindow = window.open('', '', 'height=600,width=800');
       if (printWindow) {
-        printWindow.document.write('<html><head><title>Hóa Đơn</title>');
-        printWindow.document.write('<script src="https://cdn.tailwindcss.com"></script>');
-        printWindow.document.write('<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">');
-        printWindow.document.write(`
+        const printDocument = printWindow.document;
+        printDocument.open();
+        printDocument.write(`
+          <!doctype html>
+          <html lang="vi">
+          <head>
+          <title>Hóa Đơn</title>
+          <script src="https://cdn.tailwindcss.com" defer></script>
+          <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
           <style>
             @media print {
               body { -webkit-print-color-adjust: exact; print-color-adjust: exact; margin: 0; padding: 0; font-family: 'Noto Sans', sans-serif; }
@@ -89,30 +102,40 @@ const BillViewModal: React.FC<BillViewModalProps> = ({ bill, onClose, shopName, 
               .print-container { width: 100%; max-width: 400px; margin: 0 auto; padding: 20px; }
             }
           </style>
+          </head>
+          <body><div class="print-container">${content.innerHTML}</div></body>
+          </html>
         `);
-        printWindow.document.write('</head><body>');
-        printWindow.document.write('<div class="print-container">');
-        printWindow.document.write(content.innerHTML);
-        printWindow.document.write('</div>');
-        printWindow.document.write('</body></html>');
-        printWindow.document.close();
-        printWindow.focus();
-        setTimeout(() => {
-           printWindow.print();
-           printWindow.close();
-        }, 500);
+        const closePrint = () => {
+          printDocument.removeEventListener('readystatechange', printWhenReady);
+          printWindow.close();
+          pendingPrintRef.current = null;
+        };
+        const printWhenReady = () => {
+          if (pendingPrintRef.current?.popup !== printWindow || printDocument.readyState !== 'complete') return;
+          try {
+            if (!printWindow.closed) {
+              printWindow.focus();
+              printWindow.print();
+            }
+          } finally {
+            closePrint();
+          }
+        };
+        pendingPrintRef.current = { popup: printWindow, close: closePrint };
+        printDocument.addEventListener('readystatechange', printWhenReady);
+        printDocument.close();
+        printWhenReady();
       }
     }
   };
 
   const handleDownloadImage = async () => {
-    if (printableContentRef.current) {
+    if (printableContentRef.current && !captureRef.current) {
         setIsDownloading(true);
+        const clone = printableContentRef.current.cloneNode(true) as HTMLElement;
+        captureRef.current = clone;
         try {
-            // Clone and setup for capture
-            const originalElement = printableContentRef.current;
-            const clone = originalElement.cloneNode(true) as HTMLElement;
-            
             clone.style.position = 'absolute';
             clone.style.top = '-10000px';
             clone.style.left = '-10000px';
@@ -130,19 +153,24 @@ const BillViewModal: React.FC<BillViewModalProps> = ({ bill, onClose, shopName, 
                 backgroundColor: '#ffffff'
             });
 
+            if (captureRef.current !== clone) return;
             const image = canvas.toDataURL("image/png");
             const link = document.createElement('a');
             link.href = image;
             const dateStr = new Date(bill.date).toISOString().split('T')[0];
             link.download = `HoaDon-${bill.customerName.replace(/\s+/g, '-')}-${dateStr}.png`;
             link.click();
-            
-            document.body.removeChild(clone);
         } catch (error) {
-            console.error("Lỗi khi tải ảnh:", error);
-            alert("Đã xảy ra lỗi khi tạo ảnh hóa đơn.");
+            if (captureRef.current === clone) {
+                console.error("Lỗi khi tải ảnh:", error);
+                alert("Đã xảy ra lỗi khi tạo ảnh hóa đơn.");
+            }
         } finally {
-            setIsDownloading(false);
+            clone.remove();
+            if (captureRef.current === clone) {
+                captureRef.current = null;
+                setIsDownloading(false);
+            }
         }
     }
   };

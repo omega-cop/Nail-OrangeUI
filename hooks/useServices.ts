@@ -1,9 +1,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
+import { accountStorageKey } from '../lib/accountStorage';
 import type { PredefinedService, ServiceCategory } from '../types';
-
-const SERVICES_STORAGE_KEY = 'nailSpaServices';
-const CATEGORIES_STORAGE_KEY = 'nailSpaCategories';
 
 const generateId = () => new Date().toISOString() + Math.random().toString(36).substr(2, 9);
 
@@ -51,11 +49,13 @@ const initialServices: Omit<PredefinedService, 'id'>[] = [
   { name: 'Design - Vẽ hoạt hình (1 ngón)', price: 10000, priceType: 'fixed', allowQuantity: true, categoryId: 'cat-design' },
 ];
 
-const useServices = () => {
+const useServices = (uid: string) => {
+  const servicesKey = accountStorageKey(uid, 'nailSpaServices');
+  const categoriesKey = accountStorageKey(uid, 'nailSpaCategories');
   // --- Categories State ---
   const [categories, setCategories] = useState<ServiceCategory[]>(() => {
       try {
-          const stored = localStorage.getItem(CATEGORIES_STORAGE_KEY);
+          const stored = localStorage.getItem(categoriesKey);
           return stored ? JSON.parse(stored) : initialCategories;
       } catch (error) {
           return initialCategories;
@@ -65,7 +65,7 @@ const useServices = () => {
   // --- Services State ---
   const [services, setServices] = useState<PredefinedService[]>(() => {
     try {
-      const storedServices = localStorage.getItem(SERVICES_STORAGE_KEY);
+      const storedServices = localStorage.getItem(servicesKey);
       if (storedServices) {
         return JSON.parse(storedServices);
       }
@@ -75,7 +75,6 @@ const useServices = () => {
         ...service,
         id: generateId(),
       }));
-      localStorage.setItem(SERVICES_STORAGE_KEY, JSON.stringify(servicesWithIds));
       return servicesWithIds;
 
     } catch (error) {
@@ -87,19 +86,19 @@ const useServices = () => {
   // --- Effects for Saving ---
   useEffect(() => {
     try {
-        localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(categories));
+        localStorage.setItem(categoriesKey, JSON.stringify(categories));
     } catch (error) {
         console.error("Error saving categories", error);
     }
-  }, [categories]);
+  }, [categories, categoriesKey]);
 
   useEffect(() => {
     try {
-        localStorage.setItem(SERVICES_STORAGE_KEY, JSON.stringify(services));
+        localStorage.setItem(servicesKey, JSON.stringify(services));
     } catch (error) {
         console.error("Error saving services", error);
     }
-  }, [services]);
+  }, [services, servicesKey]);
 
   // --- Service Actions ---
   const addService = useCallback((service: Omit<PredefinedService, 'id'>) => {
@@ -120,10 +119,6 @@ const useServices = () => {
     setServices(prevServices => prevServices.filter(service => service.id !== serviceId));
   }, []);
   
-  const restoreServices = useCallback((servicesToRestore: PredefinedService[]) => {
-    setServices(servicesToRestore);
-  }, []);
-
   // --- Category Actions ---
   const addCategory = useCallback((categoryName: string) => {
       const newCategory: ServiceCategory = {
@@ -147,14 +142,9 @@ const useServices = () => {
       setCategories(newCategories);
   }, []);
 
-  const restoreCategories = useCallback((categoriesToRestore: ServiceCategory[]) => {
-      setCategories(categoriesToRestore);
-  }, []);
-
-
   return { 
-      services, addService, updateService, deleteService, restoreServices,
-      categories, addCategory, updateCategory, deleteCategory, restoreCategories, reorderCategories
+      services, addService, updateService, deleteService,
+      categories, addCategory, updateCategory, deleteCategory, reorderCategories
   };
 };
 
