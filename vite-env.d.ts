@@ -1,18 +1,7 @@
-declare module 'html2canvas';
+type FirebaseEnvironment = import('./lib/firebaseConfig').FirebaseEnvironment;
 
-interface ImportMetaEnv {
-  readonly GEMINI_API_KEY: string;
-  [key: string]: any;
+interface ViteTypeOptions {
+  strictImportMetaEnv: unknown;
 }
 
-interface ImportMeta {
-  readonly env: ImportMetaEnv;
-}
-
-declare namespace NodeJS {
-  interface ProcessEnv {
-    API_KEY: string;
-    GEMINI_API_KEY: string;
-    [key: string]: any;
-  }
-}
+interface ImportMetaEnv extends FirebaseEnvironment {}
