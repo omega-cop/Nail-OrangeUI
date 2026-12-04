@@ -2,6 +2,7 @@ import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
   browserSessionPersistence,
+  connectAuthEmulator,
   createUserWithEmailAndPassword,
   EmailAuthProvider,
   GoogleAuthProvider,
@@ -21,13 +22,14 @@ import {
   type User,
 } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
-import { firebaseApp } from './firebase';
+import { firebaseApp, usingDataEmulator } from './firebase';
 import { runPasswordLink, type PasswordLinkStage } from './passwordLink';
 
 const auth = initializeAuth(firebaseApp, {
   persistence: [browserLocalPersistence, browserSessionPersistence],
   popupRedirectResolver: browserPopupRedirectResolver,
 });
+if (usingDataEmulator) connectAuthEmulator(auth, 'http://127.0.0.1:9099');
 auth.languageCode = 'vi';
 
 const rememberedAccountKey = 'nailSpa:auth:rememberedAccount';

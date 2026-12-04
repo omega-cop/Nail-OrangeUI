@@ -1,0 +1,291 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/schemaV2/main {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid && request.auth.token.email_verified == true;
+      }
+
+      function record(group, key) {
+        return /databases/$(database)/documents/users/$(uid)/schemaV2/main/$(group)/$(key);
+      }
+
+      function entry(version, key) {
+        return record('entries', version + ':' + key);
+      }
+
+      function id(value) {
+        return value is string && value.matches('^[-A-Za-z0-9_.:]{1,128}$');
+      }
+
+      function versionId(value) {
+        return value is string && value.matches('^[-A-Za-z0-9]{1,64}$');
+      }
+
+      function label(value) {
+        return value is string && value.size() <= 160 && value.matches('(?s).*\\S.*');
+      }
+
+      function money(value) {
+        return value is number && value >= 0 && value <= 1000000000000;
+      }
+
+      function sale(group) {
+        return group == 'bills' || group == 'bookings';
+      }
+
+      function marker() {
+        let path = record('internal', 'dataRevision');
+        return getAfter(path).data.updatedAt == request.time
+          && getAfter(path).data.revision == (exists(path) ? get(path).data.revision + 1 : 1);
+      }
+
+      match /internal/dataRevision {
+        allow get: if owner();
+        allow create, update: if owner()
+          && request.resource.data.keys().hasOnly(['revision', 'updatedAt'])
+          && request.resource.data.revision is int && marker();
+      }
+
+      function draftGroup(group, target) {
+        return sale(group) || group == 'services' || (group == 'categories' && target == 'catalog');
+      }
+
+      function initialDraft(data) {
+        let keys = ['group', 'target', 'expected', 'count', 'last', 'subtotal', 'state', 'updatedAt', 'base', 'mode', 'subject'];
+        return data.keys().hasOnly(keys) && data.keys().hasAll(keys)
+          && draftGroup(data.group, data.target) && id(data.target)
+          && data.expected is int && data.expected >= (sale(data.group) ? 1 : 0)
+          && data.count == 0 && data.last == '' && data.subtotal == 0
+          && data.state == 'open' && data.updatedAt == request.time
+          && (data.base == '' || versionId(data.base))
+          && (data.group == 'categories'
+            ? data.mode in ['add', 'remove', 'rename', 'order'] && id(data.subject)
+            : data.mode == '' && data.subject == '' && data.base == '');
+      }
+
+      function categoryEntry(draft, row) {
+        let old = entry(draft.base == '' ? 'absent' : draft.base, row.key);
+        return row.keys().hasOnly(['version', 'key', 'position', 'name']) && label(row.name)
+          && ((draft.mode == 'add' && row.key == draft.subject && (draft.base == '' || !exists(old)))
+            || (draft.base != '' && exists(old)
+              && !(draft.mode == 'remove' && row.key == draft.subject)
+              && ((draft.mode == 'rename' && row.key == draft.subject) || row.name == get(old).data.name)));
+      }
+
+      function validRow(draft, row) {
+        let base = ['version', 'key', 'position', 'name', 'price'];
+        return label(row.name) && (sale(draft.group)
+          ? row.keys().hasOnly(base.concat(['quantity', 'serviceId', 'variantName']))
+            && money(row.price) && id(row.serviceId) && row.quantity is int
+            && row.quantity >= 1 && row.quantity <= 1000
+            && (!('variantName' in row) || (row.variantName is string && row.variantName.size() <= 160))
+          : draft.group == 'services'
+            ? row.keys().hasOnly(base) && money(row.price)
+            : categoryEntry(draft, row));
+      }
+
+      function advances(draftId, old, next) {
+        let path = entry(draftId, next.last);
+        let row = getAfter(path).data;
+        return next.diff(old).affectedKeys().hasOnly(['count', 'last', 'subtotal', 'updatedAt'])
+          && id(next.last) && !exists(path)
+          && next.count == old.count + 1 && next.count <= old.expected && row.position == old.count
+          && next.subtotal == old.subtotal + (sale(old.group) ? row.price : 0);
+      }
+
+      function seals(draftId, old, next) {
+        let header = getAfter(record(old.group, old.target)).data;
+        return next.diff(old).affectedKeys().hasOnly(['state', 'updatedAt'])
+          && old.count == old.expected && header.versionId == draftId && header.lastOperationId == draftId;
+      }
+
+      function unreferenced(draftId, draft) {
+        let original = record(draft.group, draft.target);
+        let converted = record('bills', 'booking_' + draft.target);
+        return (!exists(original) || get(original).data.versionId != draftId)
+          && (draft.group != 'bookings' || !exists(converted) || get(converted).data.versionId != draftId);
+      }
+
+      function purgesEntry(draftId, old, next) {
+        let path = entry(draftId, next.last);
+        return next.diff(old).affectedKeys().hasOnly(['count', 'last', 'updatedAt'])
+          && id(next.last) && get(path).data.position == old.count - 1
+          && !existsAfter(path) && next.count == old.count - 1;
+      }
+
+      match /versions/{draftId} {
+        allow get, list: if owner();
+        allow create: if owner() && versionId(draftId) && initialDraft(request.resource.data);
+        allow update: if owner() && request.resource.data.updatedAt == request.time && validTransition();
+        allow delete: if owner() && resource.data.state == 'purging' && resource.data.count == 0;
+
+        function validTransition() {
+          let old = resource.data;
+          let next = request.resource.data;
+          return old.state == 'purging' ? purgesEntry(draftId, old, next)
+            : next.state == 'purging'
+              ? next.diff(old).affectedKeys().hasOnly(['state', 'updatedAt']) && unreferenced(draftId, old)
+              : old.state == 'open' && (next.state == 'sealed' ? seals(draftId, old, next) : advances(draftId, old, next));
+        }
+      }
+
+      match /entries/{entryId} {
+        allow get, list: if owner();
+        allow create: if owner() && createsEntry(request.resource.data);
+        allow delete: if owner() && deletesEntry(resource.data);
+
+        function createsEntry(row) {
+          let path = record('versions', row.version);
+          let old = get(path).data;
+          let next = getAfter(path).data;
+          return versionId(row.version) && id(row.key) && entryId == row.version + ':' + row.key
+            && old.state == 'open' && next.state == 'open' && next.count == old.count + 1
+            && next.last == row.key && row.position is int && row.position == old.count && validRow(old, row);
+        }
+
+        function deletesEntry(row) {
+          let path = record('versions', row.version);
+          let old = get(path).data;
+          let next = getAfter(path).data;
+          return old.state == 'purging' && next.state == 'purging' && next.count == old.count - 1
+            && next.last == row.key && row.position == next.count;
+        }
+      }
+
+      function expectedCategoryCount(draft, oldCount) {
+        return draft.expected == oldCount + (draft.mode == 'add' ? 1 : draft.mode == 'remove' ? -1 : 0);
+      }
+
+      function completeCategories(draft, old) {
+        let oldId = old.get('versionId', '');
+        let prior = record('versions', oldId == '' ? 'absent' : oldId);
+        let oldCount = oldId == '' ? 0 : get(prior).data.count;
+        let subject = entry(oldId == '' ? 'absent' : oldId, draft.subject);
+        return draft.base == oldId && expectedCategoryCount(draft, oldCount)
+          && (draft.mode == 'order' || (draft.mode == 'add' ? oldId == '' || !exists(subject)
+            : oldId != '' && exists(subject)));
+      }
+
+      function validSnapshot(group, key, data, old) {
+        let path = record('versions', data.versionId);
+        let draft = getAfter(path).data;
+        return versionId(data.versionId) && draft.state == 'sealed' && draft.group == group && draft.target == key
+          && (data.versionId == old.get('versionId', '')
+            || (get(path).data.state == 'open' && data.lastOperationId == data.versionId))
+          && (!sale(group) || (draft.count > 0 && correctTotal(data, draft.subtotal)))
+          && (group != 'services' || (data.priceType == 'fixed' ? draft.count == 0 : draft.count > 0))
+          && (group != 'categories' || (data.versionId != old.get('versionId', '') && completeCategories(draft, old)));
+      }
+
+      function discount(data, subtotal) {
+        return data.get('discountType', '') == 'percent'
+          ? math.round(subtotal * (data.discountValue / 100.0)) : data.get('discountValue', 0);
+      }
+
+      function correctTotal(data, subtotal) {
+        let net = subtotal - discount(data, subtotal);
+        return data.total == (net < 0 ? 0 : net);
+      }
+
+      function hasFields(data, fields) {
+        return data.keys().hasOnly(['schemaVersion', 'revision', 'createOperationId', 'lastOperationId',
+          'createdAtServer', 'updatedAt'].concat(fields));
+      }
+
+      function validSale(group, data) {
+        return hasFields(data, ['versionId', 'customerName', 'customerId', 'date', 'total', 'discountType',
+          'discountValue', 'note', 'sourceBookingId', 'bookingCreatedAt'])
+          && label(data.customerName) && data.date is timestamp && money(data.total)
+          && (!('customerId' in data) || id(data.customerId))
+          && (!('note' in data) || (data.note is string && data.note.size() <= 2000))
+          && (!data.keys().hasAny(['discountType', 'discountValue'])
+            || (data.discountType in ['amount', 'percent'] && money(data.discountValue)
+              && (data.discountType != 'percent' || data.discountValue <= 100)))
+          && (group == 'bookings' ? data.bookingCreatedAt is timestamp && !('sourceBookingId' in data)
+            : !('bookingCreatedAt' in data));
+      }
+
+      function validOther(group, key, data) {
+        return group == 'customers'
+          ? hasFields(data, ['name', 'phone', 'dob']) && label(data.name)
+            && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+            && (!('dob' in data) || (data.dob is string
+              && data.dob.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')))
+          : group == 'services'
+            ? hasFields(data, ['versionId', 'name', 'price', 'priceType', 'allowQuantity', 'categoryId'])
+              && label(data.name) && money(data.price) && data.priceType in ['fixed', 'variable']
+              && (data.priceType != 'variable' || data.price == 0) && data.allowQuantity is bool
+              && (!('categoryId' in data) || id(data.categoryId))
+            : group == 'settings'
+              ? key == 'shop' && hasFields(data, ['shopName', 'billTheme']) && label(data.shopName)
+                && data.billTheme in ['default', 'blue', 'gold', 'green', 'orange']
+              : group == 'categories' && key == 'catalog' && hasFields(data, ['versionId']);
+      }
+
+      function linkValid(data, old) {
+        return !('customerId' in data) || data.customerId == old.get('customerId', '')
+          || existsAfter(record('customers', data.customerId));
+      }
+
+      function conversion(key, data) {
+        let path = record('bookings', data.sourceBookingId);
+        let old = get(path).data;
+        return id(data.sourceBookingId) && key == 'booking_' + data.sourceBookingId
+          && data.date == request.time && !existsAfter(path)
+          && data.diff(old).affectedKeys().hasOnly(['revision', 'createOperationId', 'lastOperationId',
+            'createdAtServer', 'updatedAt', 'date', 'sourceBookingId', 'bookingCreatedAt']);
+      }
+
+      function conversionOf(key, data, old) {
+        let draft = get(record('versions', data.versionId)).data;
+        let source = 'booking_' + data.sourceBookingId;
+        return source == key && (data.versionId == old.versionId
+          ? draft.state == 'sealed' && correctTotal(data, draft.subtotal)
+          : validSnapshot('bills', key, data, old));
+      }
+
+      function validates(group, key, data, old) {
+        return sale(group)
+          ? validSale(group, data)
+            && ('sourceBookingId' in data
+              ? group == 'bills' && (old.size() == 0 ? conversion(key, data)
+                : data.sourceBookingId == old.get('sourceBookingId', '') && conversionOf(key, data, old))
+              : (group != 'bills' || !key.matches('^booking_.*$')) && validSnapshot(group, key, data, old))
+            && (old.size() == 0 && 'sourceBookingId' in data || linkValid(data, old))
+          : validOther(group, key, data)
+            && (group in ['customers', 'settings'] || validSnapshot(group, key, data, old));
+      }
+
+      function preservesBooking(group, data, old) {
+        return group != 'bookings' || data.bookingCreatedAt == old.get('bookingCreatedAt', request.time);
+      }
+
+      function validatesMetadata(data, old) {
+        return data.schemaVersion == 2 && versionId(data.createOperationId) && versionId(data.lastOperationId)
+          && data.revision is int && data.revision == old.get('revision', 0) + 1
+          && data.updatedAt == request.time
+          && data.createdAtServer == old.get('createdAtServer', request.time)
+          && data.createOperationId == old.get('createOperationId', data.lastOperationId);
+      }
+
+      function businessGroup(group) {
+        return group in ['bills', 'bookings', 'services', 'customers', 'categories', 'settings'];
+      }
+
+      match /{group}/{key} {
+        allow get, list: if owner() && businessGroup(group);
+        allow create: if owner() && id(key) && businessGroup(group)
+          && validatesMetadata(request.resource.data, {}) && preservesBooking(group, request.resource.data, {})
+          && validates(group, key, request.resource.data, {}) && marker();
+        allow update: if owner() && businessGroup(group)
+          && validatesMetadata(request.resource.data, resource.data)
+          && request.resource.data.get('sourceBookingId', '') == resource.data.get('sourceBookingId', '')
+          && preservesBooking(group, request.resource.data, resource.data)
+          && validates(group, key, request.resource.data, resource.data) && marker();
+        allow delete: if owner() && group in ['bills', 'bookings', 'services', 'customers'] && marker();
+      }
+    }
+  }
+}

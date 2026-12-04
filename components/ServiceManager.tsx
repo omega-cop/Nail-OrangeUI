@@ -2,24 +2,26 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import type { PredefinedService, ServiceCategory, PriceVariant } from '../types';
 import { PencilIcon, TrashIcon, PlusIcon, Bars2Icon } from './icons';
 import { formatCurrency } from '../utils/dateUtils';
+import type { ActionResult } from '../hooks/useCloudWorkspace';
 
 interface ServiceManagerProps {
   services: PredefinedService[];
-  addService: (service: Omit<PredefinedService, 'id'>) => void;
-  updateService: (service: PredefinedService) => void;
-  deleteService: (id: string) => void;
+  addService: (service: Omit<PredefinedService, 'id'>) => ActionResult;
+  updateService: (service: PredefinedService) => ActionResult;
+  deleteService: (id: string) => ActionResult;
   categories: ServiceCategory[];
-  addCategory: (name: string) => void;
-  updateCategory: (category: ServiceCategory) => void;
-  deleteCategory: (id: string) => void;
-  reorderCategories?: (categories: ServiceCategory[]) => void;
+  addCategory: (name: string) => ActionResult;
+  updateCategory: (category: ServiceCategory) => ActionResult;
+  deleteCategory: (id: string) => ActionResult;
+  reorderCategories?: (categories: ServiceCategory[]) => ActionResult;
+  saving?: boolean;
 }
 
 type Tab = 'services' | 'categories';
 
 const ServiceManager: React.FC<ServiceManagerProps> = ({ 
     services, addService, updateService, deleteService,
-    categories, addCategory, updateCategory, deleteCategory, reorderCategories
+    categories, addCategory, updateCategory, deleteCategory, reorderCategories, saving = false
 }) => {
   const [activeTab, setActiveTab] = useState<Tab>('services');
   const [filterCategory, setFilterCategory] = useState<string>('all');
@@ -100,8 +102,9 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
       setSVariants(sVariants.filter(v => v.id !== id));
   };
 
-  const handleSaveService = (e: React.FormEvent) => {
+  const handleSaveService = async (e: React.FormEvent) => {
       e.preventDefault();
+      if (saving) return;
       if (!sName.trim()) { alert("Vui lòng nhập tên dịch vụ"); return; }
       
       if (sPriceType === 'variable' && sVariants.length === 0) {
@@ -118,11 +121,8 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
           categoryId: sCategoryId
       };
 
-      if (editingService) {
-          updateService({ ...editingService, ...serviceData });
-      } else {
-          addService(serviceData);
-      }
+      const result = editingService ? updateService({ ...editingService, ...serviceData }) : addService(serviceData);
+      if (await result === false) return;
       setIsServiceModalOpen(false);
   };
 
@@ -144,15 +144,13 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
       setIsCategoryModalOpen(true);
   };
 
-  const handleSaveCategory = (e: React.FormEvent) => {
+  const handleSaveCategory = async (e: React.FormEvent) => {
       e.preventDefault();
+      if (saving) return;
       if (!cName.trim()) { alert("Vui lòng nhập tên loại dịch vụ"); return; }
 
-      if (editingCategory) {
-          updateCategory({ ...editingCategory, name: cName });
-      } else {
-          addCategory(cName);
-      }
+      const result = editingCategory ? updateCategory({ ...editingCategory, name: cName }) : addCategory(cName);
+      if (await result === false) return;
       setIsCategoryModalOpen(false);
   };
 
@@ -162,11 +160,11 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
   };
 
   // --- Execute Delete ---
-  const executeDelete = () => {
+  const executeDelete = async () => {
       if (deleteType === 'service' && deleteConfirmId) {
-          deleteService(deleteConfirmId);
+          if (await deleteService(deleteConfirmId) === false) return;
       } else if (deleteType === 'category' && deleteConfirmId) {
-          deleteCategory(deleteConfirmId);
+          if (await deleteCategory(deleteConfirmId) === false) return;
       }
       setDeleteConfirmId(null);
       setDeleteType(null);
@@ -200,7 +198,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
       }
   };
 
-  const handleDragEnd = (e: React.DragEvent<HTMLDivElement | HTMLTableRowElement>) => {
+  const handleDragEnd = async (e: React.DragEvent<HTMLDivElement | HTMLTableRowElement>) => {
       // Reset visual opacity
       if (e.currentTarget.classList) {
           e.currentTarget.classList.remove('opacity-50');
@@ -208,7 +206,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
       
       // Commit changes to parent
       if (reorderCategories) {
-          reorderCategories(localCategories);
+          if (await reorderCategories(localCategories) === false) setLocalCategories(categories);
       }
       
       dragItem.current = null;
@@ -563,7 +561,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                 </form>
                 <div className="flex justify-end gap-3 p-6 border-t border-secondary bg-surface shrink-0">
                     <button type="button" onClick={() => setIsServiceModalOpen(false)} className="px-4 py-2 bg-secondary text-text-main rounded-lg font-medium hover:bg-secondary/80">Hủy</button>
-                    <button onClick={handleSaveService} className="px-4 py-2 bg-primary text-white rounded-lg font-medium hover:bg-primary-hover">Lưu</button>
+                    <button onClick={handleSaveService} disabled={saving} className="px-4 py-2 bg-primary text-white rounded-lg font-medium hover:bg-primary-hover disabled:opacity-60">Lưu</button>
                 </div>
             </div>
         </div>
@@ -584,7 +582,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                     </div>
                     <div className="flex justify-end gap-3 pt-2">
                         <button type="button" onClick={() => setIsCategoryModalOpen(false)} className="px-4 py-2 bg-secondary text-text-main rounded-lg font-medium hover:bg-secondary/80">Hủy</button>
-                        <button type="submit" className="px-4 py-2 bg-primary text-white rounded-lg font-medium hover:bg-primary-hover">Lưu</button>
+                        <button type="submit" disabled={saving} className="px-4 py-2 bg-primary text-white rounded-lg font-medium hover:bg-primary-hover disabled:opacity-60">Lưu</button>
                     </div>
                 </form>
             </div>

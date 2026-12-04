@@ -15,17 +15,34 @@ import RevenueCalendar from './components/RevenueCalendar';
 import { ListBulletIcon, TagIcon, HomeIcon, UsersIcon, CloudArrowDownIcon, Cog6ToothIcon, SwatchIcon, BellIcon, ArrowRightOnRectangleIcon, CheckIcon, TrashIcon } from './components/icons';
 import { formatSpecificDateTime } from './utils/dateUtils';
 import { accountStorageKey } from './lib/accountStorage';
+import { usingCloudData } from './lib/firebase';
+import type { useCloudWorkspace, ActionResult } from './hooks/useCloudWorkspace';
 
-const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpenAccount }) => {
+export type AppProps = { uid: string; onOpenAccount: () => void };
+type LocalData = ReturnType<typeof useBills> & ReturnType<typeof useBookings> & ReturnType<typeof useServices>
+  & ReturnType<typeof useCustomers> & ReturnType<typeof useShopSettings>;
+type AppData = { [K in keyof LocalData]: LocalData[K] extends (...args: infer Args) => void
+  ? (...args: Args) => ActionResult : LocalData[K] };
+type CloudWorkspace = ReturnType<typeof useCloudWorkspace>;
+
+function LocalApp(props: AppProps) {
+  const data = { ...useBills(props.uid), ...useServices(props.uid), ...useBookings(props.uid),
+    ...useCustomers(props.uid), ...useShopSettings(props.uid) };
+  return <AppView {...props} data={data} />;
+}
+
+const CloudApp = import.meta.env.DEV ? React.lazy(() => import('./components/CloudApp')) : null;
+
+export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspace }> = ({ uid, onOpenAccount, data, cloud }) => {
   const notifiedBookingsKey = accountStorageKey(uid, 'nailSpaNotifiedBookings');
-  const { bills, addBill, updateBill, deleteBill } = useBills(uid);
+  const { bills, addBill, updateBill, deleteBill } = data;
   const { 
       services, addService, updateService, deleteService,
       categories, addCategory, updateCategory, deleteCategory, reorderCategories
-  } = useServices(uid);
-  const { bookings, addBooking, updateBooking, deleteBooking } = useBookings(uid);
-  const { customers, addCustomer, updateCustomer, deleteCustomer } = useCustomers(uid);
-  const { shopName, updateShopName, billTheme, updateBillTheme } = useShopSettings(uid);
+  } = data;
+  const { bookings, addBooking, updateBooking, deleteBooking } = data;
+  const { customers, addCustomer, updateCustomer, deleteCustomer } = data;
+  const { shopName, updateShopName, billTheme, updateBillTheme } = data;
   
   const [currentView, setCurrentView] = useState<View>('dashboard');
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
@@ -53,6 +70,7 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
   // Persist notified IDs to localStorage so we don't spam users on reload, 
   // but we CAN catch up on missed notifications.
   const [notifiedBookingIds, setNotifiedBookingIds] = useState<Set<string>>(() => {
+      if (cloud) return new Set();
       try {
           const stored = localStorage.getItem(notifiedBookingsKey);
           return stored ? new Set(JSON.parse(stored)) : new Set();
@@ -63,12 +81,13 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
 
   // Effect to save notified IDs
   useEffect(() => {
+      if (cloud) return;
       try {
           localStorage.setItem(notifiedBookingsKey, JSON.stringify([...notifiedBookingIds]));
       } catch (error) {
           console.error("Error saving booking reminders", error);
       }
-  }, [notifiedBookingIds, notifiedBookingsKey]);
+  }, [notifiedBookingIds, notifiedBookingsKey, Boolean(cloud)]);
   
   // Snooze Logic
   const [isSnoozeMode, setIsSnoozeMode] = useState(false);
@@ -153,9 +172,9 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
   }, [bookings, notifiedBookingIds]);
 
 
-  const handleDownloadData = useCallback(() => {
+  const handleDownloadData = async () => {
     try {
-      const backupData = {
+      const backupData = cloud ? await cloud.exportSnapshot() : {
         bills,
         services,
         categories,
@@ -163,6 +182,7 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
         bookings,
         customers,
       };
+      if (!backupData) return;
 
       const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -180,7 +200,7 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
       console.error("Failed to download data", error);
       alert("Đã xảy ra lỗi khi tải xuống dữ liệu.");
     }
-  }, [bills, services, categories, shopName, billTheme, bookings, customers]);
+  };
 
   // Handlers for Shop Name Editing
   const openShopNameEditor = () => {
@@ -188,10 +208,10 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
     setIsEditingShopName(true);
   };
 
-  const saveShopName = (e: React.FormEvent) => {
+  const saveShopName = async (e: React.FormEvent) => {
     e.preventDefault();
     if (tempShopName.trim()) {
-      updateShopName(tempShopName.trim());
+      if (await updateShopName(tempShopName.trim()) === false) return;
       setIsEditingShopName(false);
     }
   };
@@ -205,8 +225,8 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
     { id: 'orange', name: 'Năng động', color: 'bg-orange-100 border-orange-300' },
   ];
 
-  const handleSelectTheme = (themeId: string) => {
-    updateBillTheme(themeId);
+  const handleSelectTheme = async (themeId: string) => {
+    if (await updateBillTheme(themeId) === false) return;
     setIsThemeModalOpen(false);
     setIsSettingsMenuOpen(false);
   };
@@ -221,19 +241,23 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
 
   // --- Bill/Booking Handlers ---
 
-  const handleEditBill = useCallback((bill: Bill) => {
-    setSelectedBill(bill);
+  const handleEditBill = async (bill: Bill) => {
+    const detail = cloud ? await cloud.detail('bills', bill.id) : bill;
+    if (!detail) return;
+    setSelectedBill(detail);
     setSelectedBooking(null);
     setCurrentView('editor');
     setActiveListTab('bills'); // Ensure we return to bills tab
-  }, []);
+  };
 
-  const handleEditBooking = useCallback((booking: Booking) => {
-    setSelectedBooking(booking);
+  const handleEditBooking = async (booking: Booking) => {
+    const detail = cloud ? await cloud.detail('bookings', booking.id) : booking;
+    if (!detail) return;
+    setSelectedBooking(detail);
     setSelectedBill(null);
     setCurrentView('editor');
     setActiveListTab('bookings'); // Ensure we return to bookings tab
-  }, []);
+  };
   
   const handleAddNewBill = () => {
       createModeRef.current = 'bill';
@@ -252,19 +276,10 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
   };
 
   // Actual Save Handler
-  const onSaveItem = (item: Bill) => {
-      if (selectedBooking) {
-          updateBooking(item as Booking); // Cast to Booking to fix TS error
-      } else if (selectedBill) {
-          updateBill(item);
-      } else {
-           // Creating New
-           if (createModeRef.current === 'booking') {
-               addBooking(item as Booking); // Cast to Booking to fix TS error
-           } else {
-               addBill(item);
-           }
-      }
+  const onSaveItem = async (item: Bill) => {
+      const result = selectedBooking ? updateBooking(item as Booking) : selectedBill ? updateBill(item)
+        : createModeRef.current === 'booking' ? addBooking(item as Booking) : addBill(item);
+      if (await result === false) return;
       setCurrentView('list');
       setSelectedBill(null);
       setSelectedBooking(null);
@@ -276,8 +291,9 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
     setSelectedBooking(null);
   }, [bills.length, bookings.length]);
 
-  const handleConvertToBill = (booking: Booking) => {
+  const handleConvertToBill = async (booking: Booking) => {
       if (window.confirm(`Xác nhận chuyển lịch hẹn của "${booking.customerName}" thành hóa đơn?`)) {
+          if (cloud) { await cloud.convert(booking.id); return; }
           const { id, ...billData } = booking;
           const currentTimestamp = new Date().toISOString();
           const newBill = {
@@ -292,6 +308,7 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
 
   // --- Cascade Update Customer Logic ---
   const handleCustomerUpdateCascade = (oldName: string, customerData: Customer) => {
+      if (cloud) return customerData.id ? updateCustomer(customerData) : addCustomer(customerData);
       // 1. Update (or Create if virtual) the Profile
       if (customerData.id) {
           updateCustomer(customerData);
@@ -331,6 +348,7 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
 
   // --- Cascade Delete Customer Logic ---
   const handleFullCustomerDelete = (customer: { id?: string, name: string }) => {
+      if (cloud) return customer.id ? deleteCustomer(customer.id) : false;
       // 1. Delete all bills for this customer
       const customerNameNormalized = customer.name.toLowerCase().trim();
       
@@ -364,8 +382,9 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
       setShowDeleteConfirmForDue(false);
   };
 
-  const confirmDueBooking = () => {
+  const confirmDueBooking = async () => {
       if (currentDueBooking) {
+          if (cloud) { if (await cloud.convert(currentDueBooking.id)) processNextBooking(); return; }
           const { id, ...billData } = currentDueBooking;
           // Set to current time when converting
           const newBill = { ...billData, date: new Date().toISOString() };
@@ -384,12 +403,12 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
       setSnoozeDuration(null);
   };
 
-  const confirmSnooze = () => {
+  const confirmSnooze = async () => {
       if (currentDueBooking && snoozeDuration) {
           const newDate = new Date(new Date().getTime() + snoozeDuration * 60000);
           const updatedBooking = { ...currentDueBooking, date: newDate.toISOString() };
           
-          updateBooking(updatedBooking);
+          if (await updateBooking(updatedBooking) === false) return;
           // When snoozing, we update the booking time.
           // CRITICAL: We must remove it from `notifiedBookingIds` so the "Catch-up" logic
           // picks it up again when the new time arrives.
@@ -405,9 +424,9 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
   
   const [showDeleteConfirmForDue, setShowDeleteConfirmForDue] = useState(false);
 
-  const deleteDueBooking = () => {
+  const deleteDueBooking = async () => {
       if (currentDueBooking) {
-          deleteBooking(currentDueBooking.id);
+          if (await deleteBooking(currentDueBooking.id) === false) return;
           processNextBooking();
       }
   };
@@ -421,9 +440,11 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
   const renderView = () => {
     switch (currentView) {
       case 'dashboard':
-        return <Dashboard bills={bills} onViewRevenueHistory={() => setCurrentView('revenue-calendar')} />;
+        return <Dashboard bills={bills} businessZone={Boolean(cloud)} onViewRevenueHistory={() => setCurrentView('revenue-calendar')} />;
       case 'editor':
         return <BillEditor 
+            linkCustomers={Boolean(cloud)}
+            saving={cloud?.saving}
             bill={selectedBill || selectedBooking} 
             onSave={onSaveItem} 
             onCancel={handleCancel} 
@@ -435,6 +456,7 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
         />;
       case 'services':
         return <ServiceManager 
+            saving={cloud?.saving}
             services={services} 
             addService={addService} 
             updateService={updateService} 
@@ -447,6 +469,7 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
         />;
       case 'customers':
         return <CustomerList 
+          linkCustomers={Boolean(cloud)}
           bills={bills} 
           customers={customers}
           onAddCustomer={addCustomer}
@@ -454,10 +477,13 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
           onDeleteCustomer={handleFullCustomerDelete}
         />;
       case 'revenue-calendar':
-        return <RevenueCalendar bills={bills} onBack={() => setCurrentView('dashboard')} onSelectDate={(date) => { setTargetDate(date); setCurrentView('list'); }} />;
+        return <RevenueCalendar bills={bills} businessZone={Boolean(cloud)} onBack={() => setCurrentView('dashboard')} onSelectDate={(date) => { setTargetDate(date); setCurrentView('list'); }} />;
       case 'list':
       default:
         return <BillList 
+            loadPreviews={cloud?.previews}
+            loadBill={cloud ? id => cloud.detail('bills', id) : undefined}
+            businessZone={Boolean(cloud)}
             bills={bills} 
             onEdit={handleEditBill} 
             onDelete={deleteBill} 
@@ -494,6 +520,15 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
 
   return (
     <div className="min-h-screen font-sans text-text-main flex flex-col selection:bg-primary/20">
+      {cloud && (cloud.loading || cloud.saving || cloud.error || cloud.saved) && (
+        <div className="fixed top-2 right-2 left-2 sm:left-auto z-[110] rounded-xl border border-gray-200 bg-white px-4 py-2 shadow-card text-sm">
+          {cloud.error ? <span role="alert">{cloud.error}</span> : (
+            <span role="status">{cloud.loading ? 'Đang tải dữ liệu…' : cloud.saving ? 'Đang lưu…' : 'Đã lưu.'}</span>
+          )}
+          {cloud.error && <button type="button" disabled={cloud.loading || cloud.saving}
+            onClick={() => void cloud.reload()} className="ml-2 font-semibold text-primary">Tải lại</button>}
+        </div>
+      )}
       {/* Shop Name Edit Modal */}
       {isEditingShopName && (
         <div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
@@ -745,9 +780,9 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
         </div>
       </header>
       
-      <main className="flex-grow p-4 sm:p-6 pb-28">
+      <main className="flex-grow p-4 sm:p-6 pb-28" aria-busy={cloud?.loading || cloud?.saving || undefined}>
         <div className="max-w-7xl mx-auto">
-         {renderView()}
+         {(!cloud || cloud.ready) && renderView()}
         </div>
       </main>
 
@@ -765,4 +800,9 @@ const App: React.FC<{ uid: string; onOpenAccount: () => void }> = ({ uid, onOpen
   );
 };
 
-export default App;
+export default function App(props: AppProps) {
+  if (!usingCloudData || !CloudApp) return <LocalApp {...props} />;
+  return <React.Suspense fallback={<p role="status" className="p-6 text-center">Đang tải dữ liệu…</p>}>
+    <CloudApp {...props} />
+  </React.Suspense>;
+}

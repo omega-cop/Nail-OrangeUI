@@ -10,6 +10,11 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts",
+    "test:rules": "npm exec --yes --ignore-scripts --package firebase-tools@15.38.1 -- firebase emulators:exec --only firestore --project demo-nail-orangeui \"node --test tests/rules/firestore.test.ts\"",
+    "test:repository": "npm exec --yes --ignore-scripts --package firebase-tools@15.38.1 -- firebase emulators:exec --only auth,firestore --project demo-nail-orangeui \"node --test --test-force-exit --test-timeout=40000 tests/repository/firestoreRepository.test.ts\"",
+    "test:schema": "npm exec --yes --ignore-scripts --package firebase-tools@15.38.1 -- firebase emulators:exec --only firestore --project demo-nail-orangeui \"node --test --test-force-exit --test-timeout=40000 tests/schema/manifest.test.ts\"",
+    "test:schema-v2": "npm exec --yes --ignore-scripts --package firebase-tools@15.38.1 -- firebase emulators:exec --only auth,firestore --config firebase.emulator-v2.json --project demo-nail-orangeui \"node --test --test-force-exit --test-timeout=180000 tests/schema/firestoreV2.test.ts\"",
+    "emulators:v2": "npm exec --yes --ignore-scripts --package firebase-tools@15.38.1 -- firebase emulators:start --only auth,firestore --config firebase.emulator-v2.json --project demo-nail-orangeui",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview"
   },
@@ -21,6 +26,7 @@
     "recharts": "^2.12.7"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
     "@types/node": "^24.0.0",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",

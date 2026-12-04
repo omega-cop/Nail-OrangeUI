@@ -1,8 +1,9 @@
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { Bill, ServiceItem, PredefinedService, ServiceCategory, Booking, Customer } from '../types';
 import { TrashIcon, ChevronDownIcon, ChevronUpIcon, CakeIcon } from './icons';
 import { getTodayDateString, formatCurrency, getCurrentTimeString } from '../utils/dateUtils';
+import { businessDate, businessDateBounds, businessTime } from '../lib/data/businessDates';
 
 interface BillEditorProps {
   bill: Bill | null;
@@ -13,14 +14,19 @@ interface BillEditorProps {
   customerNames: string[];
   customers?: Customer[];
   isBooking?: boolean;
+  linkCustomers?: boolean;
+  saving?: boolean;
 }
 
-const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, services, categories, customerNames, customers = [], isBooking = false }) => {
+const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, services, categories, customerNames,
+  customers = [], isBooking = false, linkCustomers = false, saving = false }) => {
   const [customerName, setCustomerName] = useState('');
+  const [customerId, setCustomerId] = useState<string>();
   const [date, setDate] = useState(getTodayDateString());
   const [time, setTime] = useState(getCurrentTimeString());
   const [items, setItems] = useState<ServiceItem[]>([]);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const unitPrices = useRef(new Map<string, number>());
+  const [suggestions, setSuggestions] = useState<{ name: string; id?: string; hint?: string }[]>([]);
   const [isSuggestionsVisible, setIsSuggestionsVisible] = useState(false);
   const [note, setNote] = useState('');
   const [birthdayAlert, setBirthdayAlert] = useState<string | null>(null);
@@ -33,18 +39,21 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
   const [isCustomerInfoOpen, setIsCustomerInfoOpen] = useState(true);
 
   useEffect(() => {
+    unitPrices.current.clear();
     if (bill) {
       setCustomerName(bill.customerName);
+      setCustomerId(bill.customerId);
       const billDate = new Date(bill.date);
-      setDate(billDate.toISOString().split('T')[0]);
+      setDate(linkCustomers ? businessDate(bill.date) : billDate.toISOString().split('T')[0]);
       const hours = String(billDate.getHours()).padStart(2, '0');
       const minutes = String(billDate.getMinutes()).padStart(2, '0');
-      setTime(`${hours}:${minutes}`);
+      setTime(linkCustomers ? businessTime(bill.date) : `${hours}:${minutes}`);
       
       const enrichedItems = bill.items.map(item => ({
         ...item,
         quantity: item.quantity || 1,
       }));
+      for (const item of enrichedItems) unitPrices.current.set(item.id, item.price / item.quantity);
       setItems(enrichedItems);
 
       setDiscountValue(bill.discountValue || 0);
@@ -53,15 +62,17 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
       setIsCustomerInfoOpen(false); 
     } else {
       setCustomerName('');
-      setDate(getTodayDateString());
-      setTime(getCurrentTimeString());
-      setItems([{ id: `temp-${Date.now()}`, serviceId: '', name: '', price: 0, quantity: 1 }]);
+      setCustomerId(undefined);
+      const now = new Date().toISOString();
+      setDate(linkCustomers ? businessDate(now) : getTodayDateString());
+      setTime(linkCustomers ? businessTime(now) : getCurrentTimeString());
+      setItems([{ id: linkCustomers ? crypto.randomUUID() : `temp-${Date.now()}`, serviceId: '', name: '', price: 0, quantity: 1 }]);
       setDiscountValue(0);
       setDiscountType('amount');
       setNote('');
       setIsCustomerInfoOpen(true);
     }
-  }, [bill]);
+  }, [bill, linkCustomers]);
 
   // Birthday Check Effect
   useEffect(() => {
@@ -72,7 +83,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
 
       const normalizedInput = customerName.trim().toLowerCase();
       // Find customer exactly (case-insensitive)
-      const customer = customers.find(c => c.name.trim().toLowerCase() === normalizedInput);
+      const customer = customers.find(c => linkCustomers ? c.id === customerId : c.name.trim().toLowerCase() === normalizedInput);
 
       if (customer && customer.dob) {
           try {
@@ -90,13 +101,17 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
           }
       }
       setBirthdayAlert(null);
-  }, [customerName, customers]);
+  }, [customerName, customers, customerId, linkCustomers]);
 
   const updateSuggestions = (value: string) => {
     if (value) {
-        const filteredSuggestions = customerNames.filter(name =>
-            name.toLowerCase().includes(value.toLowerCase()) && name.toLowerCase() !== value.toLowerCase()
-        );
+        const input = value.toLowerCase();
+        const profiles = linkCustomers ? customers.filter(row => row.name.toLowerCase().includes(input))
+          .map(row => ({ name: row.name, id: row.id, hint: row.phone || row.id.slice(-6) })) : [];
+        const names = new Set(profiles.map(profile => profile.name.toLowerCase()));
+        const history = customerNames.filter(name => name.toLowerCase().includes(input)
+          && name.toLowerCase() !== input && !names.has(name.toLowerCase())).map(name => ({ name }));
+        const filteredSuggestions = [...profiles, ...history];
         setSuggestions(filteredSuggestions);
         setIsSuggestionsVisible(filteredSuggestions.length > 0);
     } else {
@@ -108,11 +123,13 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
   const handleCustomerNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setCustomerName(value);
+    setCustomerId(undefined);
     updateSuggestions(value);
   };
 
-  const handleSuggestionClick = (name: string) => {
+  const handleSuggestionClick = (name: string, id?: string) => {
     setCustomerName(name);
+    setCustomerId(id);
     setSuggestions([]);
     setIsSuggestionsVisible(false);
   };
@@ -138,6 +155,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
     }
 
     newItems[index] = item;
+    unitPrices.current.set(item.id, item.price);
     setItems(newItems);
   };
 
@@ -150,6 +168,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
           const variant = service.variants.find(v => v.name === variantName);
           if (variant) {
               item.price = variant.price * item.quantity;
+              unitPrices.current.set(item.id, variant.price);
               item.variantName = variant.name;
               newItems[index] = item;
               setItems(newItems);
@@ -165,7 +184,13 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
     const item = { ...newItems[index] };
     const service = services.find(s => s.id === item.serviceId);
     
-    if (service) {
+    const snapshotPrice = linkCustomers ? unitPrices.current.get(item.id) : undefined;
+    if (snapshotPrice !== undefined) {
+        item.quantity = isNaN(newQuantity) ? 0 : newQuantity;
+        item.price = snapshotPrice * item.quantity;
+        newItems[index] = item;
+        setItems(newItems);
+    } else if (service) {
         item.quantity = isNaN(newQuantity) ? 0 : newQuantity;
         
         let unitPrice = service.price;
@@ -189,7 +214,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
   }
 
   const addItem = () => {
-    setItems([...items, { id: `temp-${Date.now()}`, serviceId: '', name: '', price: 0, quantity: 1 }]);
+    setItems([...items, { id: linkCustomers ? crypto.randomUUID() : `temp-${Date.now()}`, serviceId: '', name: '', price: 0, quantity: 1 }]);
   };
 
   const removeItem = (index: number) => {
@@ -217,6 +242,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     
     const finalItems = items.filter(item => item.serviceId);
 
@@ -232,8 +258,10 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
     }
     
     const [hours, minutes] = time.split(':').map(Number);
-    const finalDate = new Date(date);
-    finalDate.setHours(hours, minutes, 0, 0);
+    const finalDate = linkCustomers
+      ? new Date(+businessDateBounds({ from: date, through: date }).start + (hours * 60 + minutes) * 60000)
+      : new Date(date);
+    if (!linkCustomers) finalDate.setHours(hours, minutes, 0, 0);
 
     // Validation for Booking: Cannot select past time
     if (isBooking) {
@@ -252,6 +280,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
     const billData = {
       id: bill?.id || '',
       customerName: customerName.trim(),
+      ...(linkCustomers && customerId ? { customerId } : {}),
       date: finalDate.toISOString(),
       items: finalItems,
       total: finalTotal,
@@ -369,13 +398,15 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
 
                 {isSuggestionsVisible && suggestions.length > 0 && (
                     <ul className="absolute z-20 w-full bg-white border border-gray-100 rounded-2xl shadow-lg max-h-48 overflow-y-auto mt-2 p-1">
-                    {suggestions.map((name, index) => (
+                    {suggestions.map(({ name, id, hint }, index) => (
                         <li
-                        key={index}
-                        onClick={() => handleSuggestionClick(name)}
-                        className="px-4 py-2 hover:bg-pink-50 rounded-xl cursor-pointer text-sm"
+                        key={id || index}
                         >
-                        {name}
+                        <button type="button" onMouseDown={event => event.preventDefault()}
+                          onClick={() => handleSuggestionClick(name, id)}
+                          className="w-full text-left px-4 py-2 hover:bg-pink-50 rounded-xl text-sm">
+                          {name}{hint && <span className="ml-2 text-xs text-text-light">{hint}</span>}
+                        </button>
                         </li>
                     ))}
                     </ul>
@@ -391,7 +422,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
                         onChange={(e) => setDate(e.target.value)}
                         onClick={(e) => (e.currentTarget as any).showPicker?.()}
                         required
-                        min={isBooking ? getTodayDateString() : undefined}
+                        min={isBooking ? (linkCustomers ? businessDate(new Date().toISOString()) : getTodayDateString()) : undefined}
                         className={`${inputBaseClasses} [color-scheme:light] cursor-pointer`}
                     />
                     </div>
@@ -581,7 +612,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
 
       <div className="flex justify-end space-x-3 sm:space-x-4 pt-4">
         <button type="button" onClick={onCancel} className="flex-1 sm:flex-none px-6 py-3 bg-gray-100 text-text-main rounded-2xl hover:bg-gray-200 transition-colors font-bold">Hủy</button>
-        <button type="submit" className="flex-1 sm:flex-none px-8 py-3 bg-primary text-white rounded-2xl hover:bg-primary-hover transition-colors shadow-lg shadow-primary/30 font-bold">
+        <button type="submit" disabled={saving} className="flex-1 sm:flex-none px-8 py-3 bg-primary text-white rounded-2xl hover:bg-primary-hover transition-colors shadow-lg shadow-primary/30 font-bold disabled:opacity-60">
             {isBooking ? 'Lưu Lịch Hẹn' : 'Lưu Hóa Đơn'}
         </button>
       </div>

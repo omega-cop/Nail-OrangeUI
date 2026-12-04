@@ -2,11 +2,14 @@ import React, { useMemo } from 'react';
 import type { Bill } from '../types';
 import { isToday, isWithinThisWeek, isWithinThisMonth, formatCurrency } from '../utils/dateUtils';
 import { ChartBarIcon } from './icons';
+import { businessDate } from '../lib/data/businessDates';
+import { businessRevenueWindows, revenueByBusinessDay } from '../lib/data/revenue';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area } from 'recharts';
 
 interface DashboardProps {
   bills: Bill[];
   onViewRevenueHistory: () => void;
+  businessZone?: boolean;
 }
 
 interface SummaryCardProps {
@@ -73,9 +76,16 @@ const getLocalDateKey = (dateInput: string | Date): string => {
     return `${year}-${month}-${day}`;
 };
 
-const Dashboard: React.FC<DashboardProps> = ({ bills, onViewRevenueHistory }) => {
+const Dashboard: React.FC<DashboardProps> = ({ bills, onViewRevenueHistory, businessZone = false }) => {
+  const businessToday = businessZone ? businessDate(new Date().toISOString()) : '';
+  const businessTotals = useMemo(() => businessZone ? revenueByBusinessDay(bills) : null, [bills, businessZone]);
     
   const dailyRevenueData = useMemo(() => {
+    if (businessTotals) {
+      const { weekStart, weekEnd } = businessRevenueWindows(businessToday);
+      return [...businessTotals].filter(([date]) => date >= weekStart && date < weekEnd)
+        .map(([date, revenue]) => ({ date, revenue })).sort((a, b) => a.date.localeCompare(b.date));
+    }
     const data: { [key: string]: number } = {};
     bills.forEach(bill => {
         if(isWithinThisWeek(bill.date)) {
@@ -84,25 +94,29 @@ const Dashboard: React.FC<DashboardProps> = ({ bills, onViewRevenueHistory }) =>
         }
     });
     return Object.entries(data).map(([date, revenue]) => ({ date, revenue })).sort((a,b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  }, [bills]);
+  }, [bills, businessTotals, businessToday]);
 
   const revenueToday = useMemo(() => 
-    bills.filter(bill => isToday(bill.date)).reduce((sum, bill) => sum + bill.total, 0),
-    [bills]
+    businessTotals ? businessTotals.get(businessToday) ?? 0
+      : bills.filter(bill => isToday(bill.date)).reduce((sum, bill) => sum + bill.total, 0),
+    [bills, businessTotals, businessToday]
   );
 
   const revenueThisWeek = useMemo(() => 
-    bills.filter(bill => isWithinThisWeek(bill.date)).reduce((sum, bill) => sum + bill.total, 0),
-    [bills]
+    businessTotals ? dailyRevenueData.reduce((sum, day) => sum + day.revenue, 0)
+      : bills.filter(bill => isWithinThisWeek(bill.date)).reduce((sum, bill) => sum + bill.total, 0),
+    [bills, businessTotals, dailyRevenueData]
   );
   
   const revenueThisMonth = useMemo(() => 
-    bills.filter(bill => isWithinThisMonth(bill.date)).reduce((sum, bill) => sum + bill.total, 0),
-    [bills]
+    businessTotals ? [...businessTotals].filter(([day]) => day.startsWith(businessToday.slice(0, 7)))
+      .reduce((sum, [, revenue]) => sum + revenue, 0)
+      : bills.filter(bill => isWithinThisMonth(bill.date)).reduce((sum, bill) => sum + bill.total, 0),
+    [bills, businessTotals, businessToday]
   );
 
   const weeklyChartData = useMemo(() => {
-    const today = new Date();
+    const today = businessTotals ? new Date(businessToday + 'T12:00:00') : new Date();
     // Initialize array for last 7 days
     const data = Array(7).fill(null).map((_, i) => {
         const d = new Date(today);
@@ -115,6 +129,7 @@ const Dashboard: React.FC<DashboardProps> = ({ bills, onViewRevenueHistory }) =>
     }).reverse();
 
     // Populate revenue
+    if (businessTotals) return data.map(day => ({ ...day, revenue: businessTotals.get(day.date) ?? 0 }));
     bills.forEach(bill => {
         const billDateKey = getLocalDateKey(bill.date);
         const dayData = data.find(d => d.date === billDateKey);
@@ -124,7 +139,7 @@ const Dashboard: React.FC<DashboardProps> = ({ bills, onViewRevenueHistory }) =>
     });
 
     return data;
-  }, [bills]);
+  }, [bills, businessTotals, businessToday]);
 
   return (
     <div className="space-y-6">

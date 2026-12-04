@@ -1,6 +1,8 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import type { Bill, Booking } from '../types';
+import type { Bill, Booking, ServiceItem } from '../types';
+import type { ActionResult } from '../hooks/useCloudWorkspace';
+import { businessDate } from '../lib/data/businessDates';
 import { PencilIcon, TrashIcon, PlusIcon, MagnifyingGlassIcon, CalendarDaysIcon, XMarkIcon, ArrowUpIcon, BillIcon, ClockIcon, ArrowRightOnRectangleIcon, CheckIcon } from './icons';
 import { formatCurrency, formatDateTime, getBillDateCategory } from '../utils/dateUtils';
 import BillViewModal from './BillViewModal';
@@ -8,7 +10,7 @@ import BillViewModal from './BillViewModal';
 interface BillListProps {
   bills: Bill[];
   onEdit: (bill: Bill) => void;
-  onDelete: (id: string) => void;
+  onDelete: (id: string) => ActionResult;
   onAddNew: () => void; // This will now serve as "Add New Bill"
   shopName: string;
   billTheme: string;
@@ -18,11 +20,14 @@ interface BillListProps {
   // Booking Props
   bookings?: Booking[];
   onEditBooking?: (booking: Booking) => void;
-  onDeleteBooking?: (id: string) => void;
+  onDeleteBooking?: (id: string) => ActionResult;
   onConvertToBill?: (booking: Booking) => void;
   onAddNewBooking?: () => void; // New prop for adding booking
   initialTab?: 'bills' | 'bookings'; // Control which tab is open by default
   onTabChange?: (tab: 'bills' | 'bookings') => void; // Notify parent of tab change
+  loadPreviews?: (group: 'bills' | 'bookings', ids: string[]) => Promise<Map<string, ServiceItem[]>>;
+  loadBill?: (id: string) => Promise<Bill | null>;
+  businessZone?: boolean;
 }
 
 const PAGE_SIZE = 20;
@@ -140,12 +145,14 @@ const formatBookingDateTime = (isoString: string): string => {
 
 const BillList: React.FC<BillListProps> = ({ 
     bills, onEdit, onDelete, onAddNew, shopName, billTheme, initialDate, onClearTargetDate,
-    bookings = [], onEditBooking, onDeleteBooking, onConvertToBill, onAddNewBooking, initialTab = 'bills', onTabChange
+    bookings = [], onEditBooking, onDeleteBooking, onConvertToBill, onAddNewBooking, initialTab = 'bills', onTabChange,
+    loadPreviews, loadBill, businessZone = false
 }) => {
   const [activeTab, setActiveTab] = useState<'bills' | 'bookings'>(initialTab);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterDate, setFilterDate] = useState('');
   const [viewingBill, setViewingBill] = useState<Bill | null>(null);
+  const [previews, setPreviews] = useState(new Map<string, ServiceItem[]>());
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [deleteType, setDeleteType] = useState<'bill' | 'booking'>('bill');
@@ -210,12 +217,12 @@ const BillList: React.FC<BillListProps> = ({
       setDeleteType(type);
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
       if (deleteConfirmId) {
           if (deleteType === 'bill') {
-            onDelete(deleteConfirmId);
+            if (await onDelete(deleteConfirmId) === false) return;
           } else if (deleteType === 'booking' && onDeleteBooking) {
-            onDeleteBooking(deleteConfirmId);
+            if (await onDeleteBooking(deleteConfirmId) === false) return;
           }
           setDeleteConfirmId(null);
       }
@@ -241,10 +248,10 @@ const BillList: React.FC<BillListProps> = ({
   const filteredBills = useMemo(() => {
     return bills.filter(bill => {
       const matchName = bill.customerName.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchDate = filterDate ? bill.date.startsWith(filterDate) : true;
+      const matchDate = filterDate ? (businessZone ? businessDate(bill.date) === filterDate : bill.date.startsWith(filterDate)) : true;
       return matchName && matchDate;
     }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [bills, searchTerm, filterDate]);
+  }, [bills, searchTerm, filterDate, businessZone]);
 
   // --- Filter and Sort Bookings ---
   const filteredBookings = useMemo(() => {
@@ -259,6 +266,19 @@ const BillList: React.FC<BillListProps> = ({
   const visibleItems = useMemo(() => {
     return currentList.slice(0, visibleCount);
   }, [currentList, visibleCount]);
+
+  useEffect(() => {
+    if (!loadPreviews) return;
+    let active = true;
+    setPreviews(new Map());
+    void loadPreviews(activeTab, visibleItems.map(row => row.id)).then(items => { if (active) setPreviews(items); });
+    return () => { active = false; };
+  }, [activeTab, visibleItems, loadPreviews]);
+
+  async function showBill(bill: Bill) {
+    const full = loadBill ? await loadBill(bill.id) : bill;
+    if (full) setViewingBill(full);
+  }
   
   const hasMore = visibleCount < currentList.length;
 
@@ -425,7 +445,7 @@ const BillList: React.FC<BillListProps> = ({
                 {activeTab === 'bills' ? (
                      // --- BILL LIST RENDER ---
                     groupedBills[category].map(bill => (
-                        <div key={bill.id} onClick={() => setViewingBill(bill)} className="group bg-white p-4 rounded-3xl shadow-card hover:shadow-lg transition-all duration-300 cursor-pointer border border-transparent hover:border-pink-200 relative overflow-hidden">
+                        <div key={bill.id} onClick={() => void showBill(bill)} className="group bg-white p-4 rounded-3xl shadow-card hover:shadow-lg transition-all duration-300 cursor-pointer border border-transparent hover:border-pink-200 relative overflow-hidden">
                             <div className="flex items-center gap-4">
                                 {/* Icon Avatar */}
                                 <div className="w-12 h-12 rounded-full flex items-center justify-center shrink-0 shadow-sm bg-pink-100 text-primary">
@@ -439,7 +459,7 @@ const BillList: React.FC<BillListProps> = ({
                                     </div>
                                     <div className="flex flex-col sm:flex-row sm:items-center text-xs text-text-light gap-1 sm:gap-3">
                                         <span className="whitespace-nowrap opacity-60">{formatDateTime(bill.date).split(' ')[1]}</span>
-                                        <p className="truncate opacity-80 sm:border-l sm:border-gray-200 sm:pl-3">{bill.items.map(i => i.name).join(', ')}</p>
+                                        <p className="truncate opacity-80 sm:border-l sm:border-gray-200 sm:pl-3">{(previews.get(bill.id) ?? bill.items).map(i => i.name).join(', ')}</p>
                                     </div>
                                 </div>
 
@@ -489,7 +509,7 @@ const BillList: React.FC<BillListProps> = ({
                                         </span>
                                         {/* Service list: separated by commas, full text */}
                                         <p className="opacity-80 whitespace-normal line-clamp-2 leading-relaxed">
-                                            {booking.items.map(i => i.name).join(', ')}
+                                            {(previews.get(booking.id) ?? booking.items).map(i => i.name).join(', ')}
                                         </p>
                                     </div>
                                 </div>

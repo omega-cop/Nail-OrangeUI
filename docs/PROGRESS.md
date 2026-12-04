@@ -1,6 +1,6 @@
 # Tiến độ triển khai Firebase
 
-Cập nhật ngày **03/12/2026**. Giai đoạn 1 đã được người dùng nghiệm thu. Commit `0cdd674` đã lên `develop`, Vercel Preview build thành công và người dùng xác nhận checklist trên website DEV. Giai đoạn 2 Authentication đã triển khai trên Firebase DEV `nail--dev` và **chưa được nghiệm thu**. Người dùng đã duyệt commit WIP và push lên `origin/develop` để Vercel tự động build Preview.
+Cập nhật ngày **04/12/2026** trên `develop`. Giai đoạn 1 đã được nghiệm thu, gồm Preview của `0cdd674`. Giai đoạn 2 Authentication trên Firebase DEV `nail--dev` **chưa hoàn thành nghiệm thu**. Người dùng xác nhận AUTH-10B PASS 7/7 và tạm hoãn các ca Authentication còn lại. **DB-01 đến DB-05 đã hoàn thành và được người dùng chấp nhận.** DB-06 chờ phê duyệt triển khai.
 
 ## Giai đoạn 1 · Kết quả đã xác nhận
 
@@ -91,12 +91,13 @@ Chạy Chrome headless với hồ sơ cô lập và dữ liệu giả trên bả
 | AUTH-06 và AUTH-BUG-001 | PASS retest DEV 7/7, gồm hủy, liên kết Email/Mật khẩu, giữ UID và đăng nhập lại bằng cả hai phương thức. |
 | AUTH-07 | PASS luồng chính quên mật khẩu và đặt lại mật khẩu. Còn thiếu bằng chứng bổ sung cho các ca ngoài luồng chính. |
 | AUTH-08, AUTH-09 | PASS 7/7 cho từng hạng mục quản lý phiên và cách ly dữ liệu local theo UID. |
+| AUTH-11, AUTH-12 | Chưa nghiệm thu. Cần đối chiếu checklist gốc trước Production. |
 
 ### AUTH-10 · Xung đột tài khoản và bảo toàn dữ liệu
 
 Đã review toàn bộ thay đổi Authentication từ `0cdd674` đến working tree trên `develop`. Các nhánh xử lý lỗi dừng thao tác và hiển thị thông báo. App không dùng lại credential trong lỗi để đăng nhập, không hợp nhất hai UID, không xóa tài khoản hoặc gỡ provider. Cây nghiệp vụ được dựng lại khi đổi UID. Xuất JSON lấy dữ liệu của phiên hiện tại và khôi phục legacy vẫn chờ Migration.
 
-Kiểm thử qua Chrome cô lập, Firebase SDK 13.4.0 và Auth Emulator 15.38.0 với callback Google giả lập. Các ca dưới đây so sánh UID, provider và dữ liệu trước/sau trên tài khoản giả. Kết quả AUTH-10 chưa được xác nhận trên Firebase DEV thực tế.
+Kiểm thử qua Chrome cô lập, Firebase SDK 13.4.0 và Auth Emulator 15.38.0 với callback Google giả lập. Các ca dưới đây so sánh UID, provider và dữ liệu trước/sau trên tài khoản giả. Bảng này ghi kết quả trên Emulator. Kết quả từng ca backend trên DEV được ghi phía dưới.
 
 | Mã lỗi | Kết quả trên Emulator |
 | --- | --- |
@@ -108,17 +109,100 @@ Kiểm thử qua Chrome cô lập, Firebase SDK 13.4.0 và Auth Emulator 15.38.0
 
 - Bản cũ cho xác nhận Google từ hộp thoại đã cũ và Emulator thay thế provider trên cùng UID. Bản sửa trong `lib/auth.ts` tải lại hồ sơ tại bước xác nhận, đối chiếu phiên và email, kiểm tra thời hạn xác thực lại và dừng nếu provider Google đã có. Retest giữ provider đã liên kết.
 - Cả bảy khóa Local Storage legacy giữ nguyên từng byte, với 0 lần ứng dụng truy cập các khóa đó. 14 khóa nghiệp vụ và nhắc hẹn của hai UID thử cũng giữ nguyên. Các tài khoản DEV hiện tại không tham gia kiểm thử.
-- Giới hạn còn lại ở backend. Emulator cho thay provider nếu phiên khác thêm Google sau khi popup đã mở. Bước đọc trước popup không bảo đảm chống ghi đồng thời ở backend. Đăng nhập Google bằng email đã xác minh cũng có thể được Firebase tự gắn provider vào UID hiện có theo chính sách IdP đáng tin cậy. Đã thấy Emulator giữ cùng UID và mật khẩu trong ca này. Cần kiểm chứng hành vi DEV bằng tài khoản thử riêng trước khi chốt AUTH-10. [Firebase về các nhà cung cấp đáng tin cậy](https://firebase.google.com/docs/auth/users#verified_email_addresses)
-- `npm test` 10/10, type-check ứng dụng và cấu hình Node, build Vite/PWA với 7 mục precache và `git diff --check` đều qua. AUTH-10 mới đạt các ca xung đột trên Emulator, còn chờ đối chiếu hành vi backend trên DEV.
+- **AUTH-10A · Chưa kiểm thử trên Firebase DEV.** Auth Emulator cho thay provider nếu phiên khác thêm Google sau khi popup đầu đã mở. Bước đọc trước popup giúp chặn trường hợp provider đã có trước khi mở popup. Race condition sau khi mở popup vẫn là rủi ro quan sát được trên Emulator. Trạng thái DEV vẫn chờ kiểm thử, không có kết quả PASS hoặc FAIL.
+- **AUTH-10B · PASS 7/7 trên Firebase DEV**, theo kết quả người dùng xác nhận ngày 04/12/2026. Firebase tự liên kết Google với tài khoản Email/Password cùng email đã xác minh. UID, cả hai phương thức đăng nhập và dữ liệu được bảo toàn. [Chính sách email đã xác minh của Firebase](https://firebase.google.com/docs/auth/users#verified_email_addresses)
+- Kiểm tra local trước bàn giao đã qua `npm test` 10/10, type-check ứng dụng và cấu hình Node, build Vite/PWA với 7 mục precache và `git diff --check`. Kết quả backend DEV hiện xác nhận riêng cho AUTH-10B.
 
-### Bàn giao cuối ngày 03/12/2026 · Tiếp tục ngày 04/12/2026
+### Bàn giao cuối ngày 03/12/2026
 
 Người dùng duyệt commit WIP `WIP: Harden authentication linking and conflict handling` và push `origin/develop` sau khi qua kiểm tra. Preview chỉ dùng để kiểm thử Firebase DEV. **Giai đoạn 2 còn chờ nghiệm thu.** AUTH-11 và AUTH-12 chưa nghiệm thu. Firestore, Migration và Production tiếp tục chờ phê duyệt riêng.
 
 Kiểm tra trước bàn giao đạt 10/10 regression test, type-check app và Node, build Vite/PWA với 7 mục precache và `git diff --check`. Build vẫn có cảnh báo Tailwind và kích thước bundle. Đã rà soát diff và các file mới, xác nhận `.env.local` bị Git ignore và không phát hiện credential, token, mật khẩu, backup hay dữ liệu khách hàng trong các thay đổi đưa vào commit.
 
-1. **Đồng bộ máy tiếp theo.** Kiểm tra working tree, chuyển sang `develop` khi an toàn rồi chạy `git pull --ff-only origin develop`. Dùng Node 24 theo `package.json` và chạy `npm ci --strict-allow-scripts`. Nếu chưa có `.env.local`, sao chép `.env.example` và điền sáu giá trị Firebase Web App của `nail--dev` từ Console. Dùng `npm.cmd` trên Windows nếu PowerShell chặn `npm.ps1`. Khởi chạy local và đối chiếu commit trên Vercel Preview. Dữ liệu Local Storage gắn với trình duyệt và origin của máy đã dùng.
-2. **Ưu tiên kiểm chứng AUTH-10 trên DEV.** Dùng tài khoản thử riêng và dữ liệu giả. So sánh UID và provider trước/sau các ca xung đột, đặc biệt khi một phiên thêm Google sau khi popup của phiên khác đã mở và khi Google đáng tin cậy trùng email. Bảo toàn hai tài khoản DEV đang dùng và dữ liệu legacy. Ghi kết quả trên DEV cạnh kết quả Emulator.
-3. **Bổ sung bằng chứng AUTH-03 và AUTH-07.** Ghi UID trước và sau liên kết Email/Mật khẩu → Google, rồi đối chiếu khi đăng nhập lại. Với quên mật khẩu, kiểm tra email không tồn tại vẫn nhận thông báo chung, link đã dùng hoặc hết hạn bị từ chối, mật khẩu cũ bị từ chối và mật khẩu mới đăng nhập được. Ghi lại kết quả đã ẩn thông tin xác thực.
-4. **Thực hiện checklist AUTH-11 và AUTH-12.** Đối chiếu tiêu chí gốc trước khi thử vì repo chưa ghi chi tiết theo hai mã này. Hoàn tất các ca còn mở trên Preview, Safari/iOS PWA và thiết bị thật theo checklist giai đoạn 2. Theo dõi icon PWA `192×192` và các lỗi baseline đã ghi ở trên.
-5. **Chốt giai đoạn 2 sau khi có đủ bằng chứng và phê duyệt.** Cập nhật kết quả theo môi trường và các giới hạn còn hiệu lực trước khi xem xét bước Firestore.
+Ngày 04/12/2026, máy ở nhà dùng checkout lồng tại `D:\NailWeb\Nail-OrangeUI\Nail-OrangeUI`. Baseline `49a381e` khớp `origin/develop` khi kiểm tra, localhost dùng Firebase DEV tại `http://localhost:3000/`.
+
+## Giai đoạn 3 · DB-01 được duyệt
+
+Người dùng duyệt sáu vị trí nghiệp vụ theo UID, repository, revision, transaction, ID hóa đơn cố định theo lịch và tách dữ liệu cloud khỏi Local Storage. Các hồ sơ trùng tên giữ `customerId` riêng, snapshot hóa đơn lịch sử được bảo toàn. Ngày nghiệp vụ dùng `Asia/Ho_Chi_Minh`, timestamp hệ thống dùng UTC. Dùng cache RAM, đọc dữ liệu đã tải khi offline và ghi online. Thao tác dây chuyền vượt giới hạn an toàn dừng nguyên tử. Cloud export đọc server, đổi mốc trong lúc quét thì hủy và yêu cầu retry.
+
+DB-01 đã đối chiếu source, dữ liệu theo UID, mặc định, thao tác dây chuyền, nhắc hẹn, doanh thu, export và các rủi ro chuyển kho. Xem [ARCHITECTURE](ARCHITECTURE.md) và [ROADMAP](ROADMAP.md). Kết quả Authentication còn mở giữ trong checklist trước Production.
+
+## DB-02 local và chuẩn bị DB-03
+
+- Đã xác nhận sáu biến có mặt trong `.env.local`, đúng project/auth domain DEV và được Git ignore. Firebase SDK giữ `13.4.0`. Không in giá trị xác thực.
+- Thêm SDK bootstrap riêng cho `demo-nail-orangeui`, kết nối Firestore Emulator loopback với cache RAM. App hiện hành chưa gọi bootstrap này. UI, Authentication, Local Storage và export/import hiện có giữ nguyên.
+- Chuẩn bị Rules mặc định deny, chỉ cho phép chủ UID có email đã xác minh, kiểm tra schema sáu nhóm, revision từng document và mốc `internal/dataRevision` theo UID. Kịch bản chuyển lịch có ID đích xác định và yêu cầu xóa nguồn trong cùng commit. Index mới ở mức khai báo trong repo.
+- Thêm `@firebase/rules-unit-testing` `6.0.0` cho dev. Lệnh `npm run test:rules` dùng Firebase CLI `15.38.1` chỉ để chạy Emulator `1.22.0`. JDK 21 dùng bản portable ngoài repo. npm chặn lần cài strict vì script tùy chọn của `fsevents`. Lần cài đã hoàn tất với `--ignore-scripts`, lockfile chỉ bổ sung gói kiểm thử và cả hai audit của repo báo 0.
+- Kết quả local ngày 04/12/2026 đạt regression 10/10, Rules tests 12/12, type-check ứng dụng và cấu hình Node, build Vite/PWA với 7 mục precache, và git diff --check. Localhost trả HTTP 200. Build còn cảnh báo Tailwind và kích thước bundle.
+- Giới hạn schema thử đã kiểm tra ở biên gồm 6 dòng dịch vụ, 6 biến thể và 20 ID danh mục. Đây là ngưỡng của bản Rules local sau khi ca danh sách lớn chạm giới hạn biểu thức. Đối chiếu ngưỡng với dữ liệu mẫu đã ẩn danh trước khi đưa CRUD vào app. Kiểm thử conversion ở biên xác nhận snapshot và chuyển lịch nguyên tử.
+- Tại mốc kiểm thử local ban đầu, chưa có thao tác cloud hay thay đổi adapter, repository, migration hoặc export cloud.
+
+## DB-02 và DB-03 · Kiểm tra trước triển khai DEV
+
+- Người dùng xác nhận qua Firebase Console `nail-thaole-dev` / `nail--dev`, database hiện hữu `(default)`, Singapore `asia-southeast1`, Standard/Native, Spark, realtime bật, scheduled backups tắt, chưa có collection và Rules deny-all. Đã duyệt Rules và hai composite indexes trên database hiện hữu.
+- Checkout máy nhà vẫn ở `develop`, HEAD `49a381e`. Đã giữ code và cấu hình DB-01 đến DB-03. `.env.local` có đủ sáu biến, đúng DEV, bị Git ignore và không có biến Firebase override trong shell. Không ghi giá trị xác thực.
+- Đã đối chiếu phạm vi của `firebase.json`, `firestore.rules` và `firestore.indexes.json`. So với deny-all được báo cáo, bản Rules local chỉ mở quyền cho UID sở hữu có claim email đã xác minh, trên các đường dẫn cụ thể với validation schema/revision khi ghi. Đã chuẩn bị bản cấu hình tạm cho hai composite indexes và Rules, cùng bản rollback riêng về deny-all. Chín miễn index trường đơn giữ trong repo.
+- Lần chạy trước deploy đạt **12/12 Security Rules tests** trên Emulator, **10/10 regression tests**, type-check app/Node, build Vite/PWA với 7 mục precache và `git diff --check`. Build còn cảnh báo Tailwind và kích thước bundle.
+- Tại mốc tạm dừng đầu tiên, Firebase CLI `15.38.1` chưa đăng nhập và chưa có thao tác cloud được ghi nhận.
+
+## DB-02 và DB-03 · Tiếp tục trên Firebase DEV
+
+- Xác minh tại checkout `D:\NailWeb\Nail-OrangeUI\Nail-OrangeUI`, branch `develop`, HEAD `49a381e`. Đã rà soát toàn bộ thay đổi chưa commit và giữ bộ thay đổi DB-01 đến DB-03.
+- Sau khi người dùng đăng nhập, Firebase CLI `15.38.1` có quyền đọc database, đọc và triển khai Rules, liệt kê và tạo indexes trên `nail--dev`. API xác nhận `(default)` tại `asia-southeast1`, Standard / Firestore Native, free tier bật và realtime bật.
+- Trước deploy, Rules active vẫn từ chối toàn bộ và chưa có composite index. Đã lưu bản Rules active ngoài repo tại `%TEMP%/nail-db03-resume-9v9HO2/active-rules.json`. Triển khai một lần bằng cấu hình tạm đã chuẩn bị. Rules active `d9116715-a62f-4c33-aafe-12308a3d8e14` khớp `firestore.rules` sau chuẩn hóa xuống dòng. Chín miễn index trường đơn giữ ở repo.
+- Hai composite indexes scope `COLLECTION` đạt **READY** lúc 11:28 ngày 04/12/2026 (UTC+7), gồm `bills` với `customerId ASC, date DESC` và `bookings` với `customerId ASC, date ASC`. Truy vấn `bills` ở lần smoke đầu còn báo đang xây dựng dù API quản trị đã trả `READY`. Sau khi trạng thái đồng bộ, cả hai truy vấn đều qua ở lần chạy lại, với cấu hình cloud đã triển khai.
+- Kiểm tra lại trên checkout hiện tại đạt Rules Emulator **12/12**, regression **10/10**, type-check app/Node, build Vite/PWA với 7 mục precache và `git diff --check`. Build còn cảnh báo Tailwind và kích thước bundle.
+
+### Smoke test Firebase DEV · PASS 13/13 ở lần chạy lại
+
+Chạy Firebase Client SDK `13.4.0` với cache RAM, hai tài khoản thử mới và dữ liệu giả. Claim xác minh email được đặt riêng trên tài khoản thử để kiểm tra Rules. Đối chiếu các document bằng Firestore API với quyền quản trị.
+
+| Hạng mục | Kết quả |
+| --- | --- |
+| Chủ UID đã xác minh | PASS tạo, đọc, cập nhật và xóa đủ sáu nhóm, gồm get/list theo Rules và mốc `internal/dataRevision`. |
+| Chưa đăng nhập, email chưa xác minh, UID khác đã xác minh | PASS từ chối đọc và ghi. |
+| Truy vấn sai phạm vi, đường dẫn migration, schema, revision | PASS từ chối collection group, list settings, truy cập đường dẫn ngoài phạm vi, dữ liệu lồng sai, revision lỗi, thay trường bất biến và ghi thiếu mốc. |
+| Hai composite indexes | PASS lọc theo `customerId`, hóa đơn theo `date` giảm dần và lịch hẹn theo `date` tăng dần. |
+| Chuyển lịch | PASS transaction tạo hóa đơn đúng ID, giữ snapshot và xóa lịch nguyên tử. Từ chối tạo hóa đơn chuyển lịch khi không xóa nguồn. |
+| Đối chiếu và dọn dữ liệu | PASS đối chiếu bản ghi client với Firestore API. Đã xác nhận dữ liệu giả, mốc revision và tài khoản thử của hai lượt đều được dọn sạch. |
+
+## DB-04 · Data Repository và chuẩn bị DB-05
+
+- Người dùng duyệt DB-04 và chuẩn bị DB-05. Xác minh repository lồng trên `develop`, HEAD `49a381e`, cấu hình local trỏ `nail--dev` và bị Git ignore. Giữ thay đổi DB-01 đến DB-03. Các màn hình nghiệp vụ vẫn lấy dữ liệu từ Local Storage theo luồng hiện tại.
+- Repository có hợp đồng TypeScript cho sáu nhóm, converter Firestore, truy vấn theo ngày `Asia/Ho_Chi_Minh`, phân trang, listener và xuất snapshot có kiểm tra mốc. Phiên gắn Firebase Auth cùng app, UID và email đã xác minh. Đăng xuất hoặc chuyển tài khoản đóng repository, hủy listener và chặn kết quả về muộn. Cache RAM chứa dữ liệu đã đọc ở phiên hiện tại.
+- Ghi online bằng transaction có server timestamps và phiên bản document. Trả `confirmed` sau phản hồi server. Lần ghi mất xác nhận dùng `outcome-unknown`. Kiểm tra server trước mỗi lần ghi và phân biệt từ chối do revision thay đổi với lỗi quyền thật. Chuyển lịch nguyên tử dùng ID `booking_<bookingId>`. Thao tác danh mục cập nhật thứ tự cùng commit. Đổi/xóa khách kèm lịch dùng `customerId` và mốc thời gian do caller truyền. Đã thử ngưỡng an toàn 8 lịch liên kết mỗi transaction, vượt ngưỡng dừng toàn bộ thao tác.
+- **Kiểm thử tự động đạt** Repository **10/10** trên Auth + Firestore Emulator, Security Rules **12/12**, regression **10/10**, type-check ứng dụng và cấu hình Node, build Vite/PWA có 7 mục precache, `git diff --check`. Repository tests bao gồm hai UID, đăng xuất/đổi tài khoản khi có thao tác chờ, hai thiết bị xung đột, chuyển lịch/retry, mạng và quyền truy cập, Local Storage không bị truy cập, các ngưỡng schema và export 105 document qua nhiều trang. Build vẫn có cảnh báo Tailwind và kích thước bundle.
+- Tại mốc DB-04, đã đối chiếu kiểu domain với Rules, lập thứ tự tích hợp và quy tắc gắn `customerId` giữ lịch sử. Dữ liệu mặc định có 4 danh mục và tối đa 2 biến thể mỗi dịch vụ. Các ca nghiệm thu Authentication vẫn theo checklist riêng. [Kế hoạch tích hợp DB-05](ROADMAP.md#chuẩn-bị-tích-hợp-db-05)
+
+## DB-05 · Cổng phê duyệt schema và Security Rules
+
+- Người dùng duyệt DB-05 có điều kiện. Xác minh checkout `D:\NailWeb\Nail-OrangeUI\Nail-OrangeUI`, branch `develop`, HEAD `49a381e`, cấu hình local `nail--dev` và Rules v1 đang hoạt động trên DEV khớp repo. Thay đổi DB-01 đến DB-04 được giữ. Chưa có backup được cấp quyền nên đợt này dùng dữ liệu giả hoàn toàn.
+- Rules v1 qua ở 6/6/6/20 và từ chối phần tử hợp lệ kế tiếp của từng danh sách. Bản mở rộng riêng trong Emulator vẫn kiểm tra từng dòng và tái hiện lỗi trần 1.000 biểu thức ở hóa đơn 24 dòng. Nguyên mẫu v2 lưu từng mục đã kiểm tra và công bố snapshot nguyên tử, qua 24 dòng hóa đơn, 24 dòng lịch, 16 biến thể và 40 ID danh mục. Đã kiểm tra cách ly UID, khách chưa đăng nhập/email chưa xác minh, từ chối công bố thiếu mục, mục sai/trùng, tổng giả, sửa snapshot đã khóa và chuyển lịch sai snapshot. Chuyển lịch hợp lệ ghi hóa đơn đích và xóa lịch nguồn cùng commit. [Kiến trúc schema v2](ARCHITECTURE.md#db-05--schema-v2-trên-emulator-và-firebase-dev)
+- Kiểm thử tự động đạt schema **5/5**, Repository **10/10**, Security Rules **12/12**, regression **10/10**, type-check app/Node, build Vite/PWA và `git diff --check`. Localhost cổng 3000 trả HTTP 200. Build còn cảnh báo Tailwind và kích thước bundle.
+- Tại mốc nguyên mẫu, công việc dừng để người dùng duyệt phương án v2. [Thứ tự tích hợp và cách kiểm tra localhost](ROADMAP.md#chuẩn-bị-tích-hợp-db-05)
+
+## DB-05 · Tích hợp v2 trên Emulator
+
+- Người dùng đã duyệt phương án v2 cho Emulator. Checkout `develop` vẫn ở `49a381e`. Bản Rules và cấu hình triển khai của DB-03 được giữ. Tất cả thao tác ứng dụng thử chạy trên `demo-nail-orangeui` loopback với tài khoản và dữ liệu giả. `VITE_DATA_SOURCE=firestore-emulator` chỉ kích hoạt ở Vite dev trên localhost. Local Storage là mặc định và bản build mặc định loại repository thử ra khỏi bundle. Luồng Auth hiện hành dùng địa chỉ Auth Emulator chỉ trong chế độ thử.
+- Đã nối dịch vụ, danh mục và thứ tự, cài đặt, hồ sơ khách hàng, hóa đơn, lịch hẹn, doanh thu và JSON export vào repository v2. Chủ UID đã xác minh ghi từng mục đã kiểm tra, sau đó công bố phiên bản và cập nhật revision nguyên tử. Rules khóa snapshot đã công bố, đối chiếu tổng và chiết khấu, kiểm tra tập danh mục và từ chối document con chéo UID. Chuyển lịch giữ snapshot, dùng ID cố định và retry trên cùng hóa đơn. Khách trùng tên phân biệt theo `customerId`, hồ sơ đổi/xóa vẫn giữ lịch sử đã lập.
+- **Kiểm thử tự động:** schema nguyên mẫu **5/5**, schema v2 trên Rules ghép **4/4**, Repository v1 **10/10**, Security Rules v1 **12/12**, regression **10/10**, type-check app/Node, build PWA và `git diff --check`. V2 đã thử 24 dòng hóa đơn/lịch, 16 biến thể, 22 danh mục cùng thêm/sắp/đổi tên/xóa, mất mạng và tiếp tục phiên bản đang ghi dở, kiểm tra snapshot và dọn phiên bản không còn tham chiếu. Hai thiết bị chuyển cùng lịch chỉ có một hóa đơn.
+- **Chrome localhost:** đã tạo dịch vụ, danh mục, cài đặt, hai khách trùng tên, hóa đơn/lịch 8 dòng, chuyển lịch đến hạn, sửa/xóa hóa đơn, kiểm tra doanh thu, tải JSON đủ sáu nhóm, thử offline rồi lưu lại và đổi UID. Giá trị hai khóa Local Storage mẫu giữ nguyên. Build còn cảnh báo Tailwind và kích thước bundle. [Hướng dẫn nghiệm thu](ROADMAP.md#nghiệm-thu-db-05-trên-localhost)
+- **Chi phí và vận hành:** mỗi hóa đơn v2 có thêm manifest và các mục. Báo cáo chỉ đọc header đã xác nhận, danh sách và export đọc chi tiết theo lô. Đã tính theo 650 hóa đơn/tháng, 4 dòng mỗi hóa đơn, hai thiết bị và mức sử dụng free tier. Dọn phiên bản đã có API kiểm tra tham chiếu và tiếp tục theo bộ đếm. Lịch dọn tự động và đồng bộ realtime thuộc phạm vi sau. [Ước tính](ARCHITECTURE.md#db-05--v1-và-v2-ở-25-hóa-đơnngày)
+- Tại mốc Emulator, đã tạo bản xem trước Rules ghép v1/v2 để xin duyệt cloud.
+
+## DB-05 · Triển khai và smoke test Firebase DEV
+
+- Người dùng phê duyệt áp dụng schema v2 cùng Rules tương thích v1/v2. Xác minh checkout `D:\NailWeb\Nail-OrangeUI\Nail-OrangeUI`, `develop`, HEAD `49a381e`. Firebase CLI có quyền trên `nail--dev`, database `(default)`, Standard/Native, `asia-southeast1`, free tier bật. Kiểm tra metadata bằng `listCollectionIds` và danh sách user documents với `showMissing` xác nhận database rỗng trước khi tạo dữ liệu thử.
+- Triển khai đúng phạm vi `firestore:rules`. Rules active `7b4d8ec8-5616-4f2b-977b-0394275c32e1` khớp bản ghép đã kiểm thử, SHA-256 sau chuẩn hóa xuống dòng `09f7e3653f4dfdda46dcff347224ac1e24adbea8f82283b33a7a78c37452da44`. Hai composite indexes `bills` và `bookings` hiện có đều `READY` và truy vấn v1 thực tế đều qua. Truy vấn v2 dùng index sẵn có.
+- Rollback chuẩn bị tại `%TEMP%/nail-db05-dev-9gG6PB/rollback/firebase.json`, chứa đúng Rules v1 đã hoạt động trước lần triển khai (`d9116715-a62f-4c33-aafe-12308a3d8e14`). Khi cần và đã được duyệt, chỉ áp dụng cấu hình đó với `--project nail--dev --only firestore:rules --non-interactive`, rồi đọc lại release và so SHA-256 v1 `1383441cd0624c298a93c0b0bfb5a1613ee647f5668fb5aa0f6bb604bfdaa3ed`. Khôi phục Rules v1 sẽ chặn truy cập v2 và giữ các document đã có.
+- **Smoke DEV 12/12.** Kiểm tra quyền, v1, các thao tác hiện có cho sáu nhóm v2, hóa đơn 8 dòng, lịch 9 dòng, 8 biến thể, hai khách trùng tên, từ chối truy cập chéo UID và tài khoản chưa xác minh, khóa snapshot và từ chối tổng giả, chuyển lịch đồng thời/retry, doanh thu và JSON đủ sáu nhóm. Chrome dùng localhost `firestore-dev` xác nhận mất mạng giữ bản nhập, thử lại ghi thành công, hai khóa Local Storage mẫu giữ nguyên từng byte, đăng xuất và UID khác thấy workspace trống.
+- Đã xóa **80 document thử còn lại** và **2 tài khoản do đợt này tạo**, đối chiếu tài khoản biến mất và Firestore trở lại rỗng. Các lần xóa chức năng và dọn phiên bản cũ trong smoke đã được kiểm tra riêng trước bước dọn cuối.
+- Kiểm tra local đạt Rules ghép v2 **5/5**, schema nguyên mẫu **5/5**, Rules v1 **12/12**, Repository v1 **10/10**, regression **10/10**, type-check app/Node, build PWA và `git diff --check`. Build còn cảnh báo Tailwind và kích thước bundle. [Nghiệm thu localhost dùng Firebase DEV](ROADMAP.md#nghiệm-thu-db-05-với-firebase-dev-từ-localhost)
+
+## DB-05 · Hoàn thành
+
+- Người dùng chấp nhận triển khai Firebase DEV và smoke test **12/12**, đồng thời phê duyệt commit và push `origin/develop`. Checkout đóng giai đoạn bắt đầu từ `49a381e`. Local Storage là nguồn mặc định, chế độ Firestore được chọn rõ ràng trên localhost.
+- Kiểm tra lại chỉ đọc xác nhận Rules ghép active vẫn là `7b4d8ec8-5616-4f2b-977b-0394275c32e1`, SHA-256 khớp bản ghép đã kiểm thử. Hai composite indexes vẫn `READY`. Hai tài khoản thử đã vắng mặt trong Auth, hai nhánh UID thử không có dữ liệu và database DEV rỗng tại thời điểm kiểm tra. File và cấu hình rollback ngoài repo gọi đúng Rules v1, khớp cả `firestore.rules` lẫn Ruleset v1 lưu trên DEV. [Hướng dẫn rollback](ROADMAP.md#rollback-db-05-trên-firebase-dev)
+- Kiểm tra đóng giai đoạn đạt schema v2 **5/5**, schema nguyên mẫu **5/5**, Rules v1 **12/12**, Repository **10/10**, regression **10/10**, type-check app/Node, build PWA và `git diff --check`. Đối chiếu bản build mặc định xác nhận repository v2 không được đóng vào bundle. Cài sạch lockfile trong thư mục tạm với `npm ci --ignore-scripts` thành công. Audit đầy đủ và runtime đều báo 0 mục tại thời điểm kiểm tra.
+- Các giới hạn còn theo dõi gồm lượt đọc khi mở workspace lớn, chi phí ghi theo số dòng và công bố lại thứ tự danh mục, dọn phiên bản bỏ dở/chưa còn tham chiếu bằng thao tác có kiểm tra quyền, và reconnect nhiều thiết bị. Build còn cảnh báo Tailwind và kích thước bundle. Checklist Authentication vẫn được theo dõi riêng.
+- Đề xuất **DB-06 · Realtime Synchronization** trên Emulator sau phê duyệt. Dùng một listener theo phạm vi truy vấn và UID, phân trang server, đo reads/listener và kiểm tra đổi UID, reconnect, Strict Mode cùng hai thiết bị. [Roadmap Firestore](ROADMAP.md#3-firestore-và-đồng-bộ)

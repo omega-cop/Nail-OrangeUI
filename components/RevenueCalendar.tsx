@@ -2,25 +2,36 @@
 import React, { useState, useMemo } from 'react';
 import type { Bill } from '../types';
 import { formatCurrency, formatCompactCurrency } from '../utils/dateUtils';
+import { businessDate } from '../lib/data/businessDates';
+import { revenueByBusinessDay } from '../lib/data/revenue';
 import { ArrowLeftIcon, ChevronLeftIcon, ChevronRightIcon } from './icons';
 
 interface RevenueCalendarProps {
   bills: Bill[];
   onBack: () => void;
   onSelectDate: (date: string) => void;
+  businessZone?: boolean;
 }
 
 const MONTH_NAMES = ["Tháng 1", "Tháng 2", "Tháng 3", "Tháng 4", "Tháng 5", "Tháng 6", "Tháng 7", "Tháng 8", "Tháng 9", "Tháng 10", "Tháng 11", "Tháng 12"];
 const DAY_NAMES = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
-const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSelectDate }) => {
-  const [currentDate, setCurrentDate] = useState(new Date());
+const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSelectDate, businessZone = false }) => {
+  const today = businessZone ? new Date(businessDate(new Date().toISOString()) + 'T12:00:00') : new Date();
+  const [currentDate, setCurrentDate] = useState(today);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
 
   const revenueByDay = useMemo(() => {
     const revenueMap = new Map<string, number>();
+    if (businessZone) {
+      const prefix = year + '-' + String(month + 1).padStart(2, '0') + '-';
+      for (const [day, revenue] of revenueByBusinessDay(bills)) {
+        if (day.startsWith(prefix)) revenueMap.set(String(Number(day.slice(-2))), revenue);
+      }
+      return revenueMap;
+    }
     bills.forEach(bill => {
       const billDate = new Date(bill.date);
       // Add timezone offset to prevent date from shifting to the previous day
@@ -34,7 +45,7 @@ const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSele
       }
     });
     return revenueMap;
-  }, [bills, year, month]);
+  }, [bills, year, month, businessZone]);
 
   const totalMonthRevenue = useMemo(() => {
     return Array.from(revenueByDay.values()).reduce((sum: number, revenue: number) => sum + revenue, 0);
@@ -70,7 +81,6 @@ const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSele
     setCurrentDate(new Date(newYear, newMonth, 1));
   }
 
-  const today = new Date();
   const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
 
   const yearOptions = useMemo(() => {

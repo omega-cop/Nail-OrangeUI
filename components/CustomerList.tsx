@@ -2,6 +2,8 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import type { Bill, Customer } from '../types';
 import { formatCurrency, formatDateTime } from '../utils/dateUtils';
+import type { ActionResult } from '../hooks/useCloudWorkspace';
+import { customerRevenueKey, profileRevenueKey } from '../lib/data/revenue';
 import { GoldMedalIcon, SilverMedalIcon, BronzeMedalIcon, UserPlusIcon, PhoneIcon, CakeIcon, PencilIcon, TrashIcon } from './icons';
 
 interface VisitRecord {
@@ -23,9 +25,10 @@ export interface CustomerStat {
 interface CustomerListProps {
     bills: Bill[];
     customers: Customer[];
-    onAddCustomer: (customer: Omit<Customer, 'id'>) => void;
-    onUpdateCustomer: (oldName: string, customer: Customer) => void; // Updated signature
-    onDeleteCustomer: (customer: CustomerStat) => void;
+    onAddCustomer: (customer: Omit<Customer, 'id'>) => ActionResult;
+    onUpdateCustomer: (oldName: string, customer: Customer) => ActionResult;
+    onDeleteCustomer: (customer: CustomerStat) => ActionResult;
+    linkCustomers?: boolean;
 }
 
 // Helper to display date only (DD/MM/YYYY) avoiding TZ issues
@@ -41,14 +44,14 @@ const formatDateOnly = (dateStr: string) => {
 };
 
 const CustomerList: React.FC<CustomerListProps> = ({ 
-    bills, customers, onAddCustomer, onUpdateCustomer, onDeleteCustomer 
+    bills, customers, onAddCustomer, onUpdateCustomer, onDeleteCustomer, linkCustomers = false
 }) => {
     const [selectedCustomer, setSelectedCustomer] = useState<CustomerStat | null>(null);
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     
     // Logic: Merge bills data (stats) with manual customer data (info)
     const customerStats = useMemo(() => {
-        const statsMap = new Map<string, { totalSpent: number; visits: VisitRecord[] }>();
+        const statsMap = new Map<string, { name: string; totalSpent: number; visits: VisitRecord[] }>();
 
         // 1. Aggregate Bills
         if (bills) {
@@ -56,13 +59,11 @@ const CustomerList: React.FC<CustomerListProps> = ({
                 const customerName = bill.customerName.trim();
                 if (!customerName) return; 
                 
-                const lowerName = customerName.toLowerCase();
-                const existingStat = statsMap.get(lowerName) || { totalSpent: 0, visits: [] };
-                
-                statsMap.set(lowerName, {
-                    totalSpent: existingStat.totalSpent + bill.total,
-                    visits: [...existingStat.visits, { date: bill.date, amount: bill.total }],
-                });
+                const key = customerRevenueKey(bill, linkCustomers);
+                const stat = statsMap.get(key) ?? { name: customerName, totalSpent: 0, visits: [] };
+                stat.totalSpent += bill.total;
+                stat.visits.push({ date: bill.date, amount: bill.total });
+                statsMap.set(key, stat);
             });
         }
 
@@ -74,7 +75,7 @@ const CustomerList: React.FC<CustomerListProps> = ({
 
         // Add manual customers (some might have bills, some not)
         customers.forEach(cust => {
-            const lowerName = cust.name.trim().toLowerCase();
+            const lowerName = profileRevenueKey(cust, linkCustomers);
             const billStats = statsMap.get(lowerName);
             
             const visits = billStats ? billStats.visits.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()) : [];
@@ -96,13 +97,11 @@ const CustomerList: React.FC<CustomerListProps> = ({
         // Add remaining customers found in bills but not in manual list
         // Note: These won't have phone/dob or ID
         Array.from(processedNames).forEach(lowerName => {
-             // Find original name casing from bills (a bit tricky, just take first match)
-             const originalName = bills.find(b => b.customerName.toLowerCase() === lowerName)?.customerName || lowerName;
              const billStats = statsMap.get(lowerName);
              if (billStats) {
                  const visits = billStats.visits.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
                  mergedStats.push({
-                     name: originalName,
+                     name: billStats.name,
                      totalSpent: billStats.totalSpent,
                      visitCount: visits.length,
                      lastVisitDate: visits[0]?.date || '',
@@ -115,11 +114,11 @@ const CustomerList: React.FC<CustomerListProps> = ({
         mergedStats.sort((a, b) => b.totalSpent - a.totalSpent);
 
         return mergedStats;
-    }, [bills, customers]);
+    }, [bills, customers, linkCustomers]);
 
     // Handle saving new customer
-    const handleSaveNewCustomer = (data: {name: string, phone: string, dob: string}) => {
-        onAddCustomer(data);
+    const handleSaveNewCustomer = async (data: {name: string, phone: string, dob: string}) => {
+        if (await onAddCustomer(data) === false) return;
         setIsAddModalOpen(false);
     };
 
@@ -189,6 +188,7 @@ const CustomerList: React.FC<CustomerListProps> = ({
             {selectedCustomer && (
                 <CustomerDetailModal
                     customerStat={selectedCustomer}
+                    allowDelete={!linkCustomers || Boolean(selectedCustomer.id)}
                     onClose={() => setSelectedCustomer(null)}
                     onUpdate={onUpdateCustomer}
                     onDelete={onDeleteCustomer}
@@ -263,28 +263,29 @@ const CustomerEditModal: React.FC<CustomerEditModalProps> = ({ onClose, onSave, 
 interface CustomerDetailModalProps {
     customerStat: CustomerStat;
     onClose: () => void;
-    onUpdate: (oldName: string, customer: Customer) => void;
-    onDelete: (customer: CustomerStat) => void;
+    onUpdate: (oldName: string, customer: Customer) => ActionResult;
+    onDelete: (customer: CustomerStat) => ActionResult;
+    allowDelete: boolean;
 }
 
-const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customerStat, onClose, onUpdate, onDelete }) => {
+const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customerStat, onClose, onUpdate, onDelete, allowDelete }) => {
     const [isEditing, setIsEditing] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
-    const handleSaveEdit = (data: {name: string, phone: string, dob: string}) => {
+    const handleSaveEdit = async (data: {name: string, phone: string, dob: string}) => {
         const updatedCustomerObj = {
             id: customerStat.id || '', // Empty ID signals it's a new profile from virtual or existing
             ...data
         };
         // Use old name from customerStat to find and replace bills
-        onUpdate(customerStat.name, updatedCustomerObj);
+        if (await onUpdate(customerStat.name, updatedCustomerObj) === false) return;
         
         setIsEditing(false);
         onClose(); 
     };
 
-    const handleDelete = () => {
-        onDelete(customerStat);
+    const handleDelete = async () => {
+        if (await onDelete(customerStat) === false) return;
         setShowDeleteConfirm(false);
         onClose();
     };
@@ -329,10 +330,9 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customerStat,
                          <button onClick={() => setIsEditing(true)} className="flex items-center gap-2 px-4 py-2 bg-white rounded-xl shadow-sm text-sm font-semibold text-text-main hover:bg-gray-50">
                              <PencilIcon className="w-4 h-4 text-primary" /> Sửa
                          </button>
-                         {/* Always allow delete, even if just virtual customer */}
-                         <button onClick={() => setShowDeleteConfirm(true)} className="flex items-center gap-2 px-4 py-2 bg-white rounded-xl shadow-sm text-sm font-semibold text-red-500 hover:bg-red-50">
+                         {allowDelete && <button onClick={() => setShowDeleteConfirm(true)} className="flex items-center gap-2 px-4 py-2 bg-white rounded-xl shadow-sm text-sm font-semibold text-red-500 hover:bg-red-50">
                              <TrashIcon className="w-4 h-4" /> Xóa
-                         </button>
+                         </button>}
                      </div>
                 </div>
 

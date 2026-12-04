@@ -1,0 +1,79 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "bills",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "customerId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "date",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "bookings",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "customerId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "date",
+          "order": "ASCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "bills",
+      "fieldPath": "items",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "bills",
+      "fieldPath": "note",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "bookings",
+      "fieldPath": "items",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "bookings",
+      "fieldPath": "note",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "bookings",
+      "fieldPath": "bookingCreatedAt",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "customers",
+      "fieldPath": "phone",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "customers",
+      "fieldPath": "dob",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "services",
+      "fieldPath": "variants",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "settings",
+      "fieldPath": "categoryOrder",
+      "indexes": []
+    }
+  ]
+}
