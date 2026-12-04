@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getAuth } from 'firebase/auth';
 import { firebaseApp, usingDataEmulator } from '../lib/firebase';
 import { getSignedInFirestoreEmulator } from '../lib/firestore';
-import { openDevV2Repository, openV2Repository, type FirestoreV2Repository, type Workspace } from '../lib/data/firestoreRepositoryV2';
+import { openDevV2Repository, openV2Repository, type FirestoreV2Repository, type Revision } from '../lib/data/firestoreRepositoryV2';
 import { RepositoryError } from '../lib/data/repository';
-import type { Bill, Booking, Customer, PredefinedService, ServiceCategory, ServiceItem } from '../types';
+import { observedVersion, withObservedVersion } from '../lib/data/observedVersion';
+import { useRealtimeWorkspace } from './useRealtimeWorkspace';
+import type { Bill, Booking, Customer, PredefinedService, ServiceCategory, View } from '../types';
 
-const empty: Workspace = { bills: [], bookings: [], customers: [], services: [], categories: null, settings: null };
 export type ActionResult = void | boolean | Promise<void | boolean>;
 type Group = 'bills' | 'bookings' | 'customers' | 'services';
 
@@ -16,15 +17,12 @@ function message(error: unknown) {
   return error instanceof RepositoryError ? error.message : 'Không thể hoàn tất thao tác Firestore.';
 }
 
-function upsert<T extends { data: { id: string } }>(rows: T[], id: string, record: T | null) {
-  const next = rows.filter(row => row.data.id !== id);
-  return record ? [...next, record] : next;
-}
-
 export function useCloudWorkspace() {
-  const [workspace, setWorkspace] = useState(empty);
+  const [realtimeRepository, setRealtimeRepository] = useState<FirestoreV2Repository | null>(null);
+  const [view, setView] = useState<View>('dashboard');
+  const [month, setMonth] = useState('');
+  const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -32,17 +30,8 @@ export function useCloudWorkspace() {
   const session = useRef(0);
   const lock = useRef(false);
   const attempts = useRef(new Map<string, Attempt>());
-
-  const load = useCallback(async (active: FirestoreV2Repository, generation: number) => {
-    try {
-      const data = await active.workspace('services');
-      if (generation === session.current) { setWorkspace(data); setReady(true); }
-    } catch (reason) {
-      if (generation === session.current) setError(message(reason));
-    } finally {
-      if (generation === session.current) setLoading(false);
-    }
-  }, []);
+  const reportError = useCallback((reason: unknown) => setError(message(reason)), []);
+  const workspace = useRealtimeWorkspace(realtimeRepository, view, month, refresh, reportError);
 
   const reload = useCallback(async () => {
     if (lock.current) return;
@@ -56,11 +45,14 @@ export function useCloudWorkspace() {
         : openDevV2Repository(auth));
       if (generation !== session.current) { ready.close(); return; }
       repository.current = ready;
-      await load(ready, generation);
+      setRealtimeRepository(ready);
+      setRefresh(value => value + 1);
     } catch (reason) {
-      if (generation === session.current) { setError(message(reason)); setLoading(false); }
+      if (generation === session.current) setError(message(reason));
+    } finally {
+      if (generation === session.current) setLoading(false);
     }
-  }, [load]);
+  }, []);
 
   useEffect(() => {
     session.current++;
@@ -79,7 +71,7 @@ export function useCloudWorkspace() {
     return () => clearTimeout(timer);
   }, [saved]);
 
-  const run = async (write: (repo: FirestoreV2Repository) => Promise<() => Promise<void>>) => {
+  const run = async (write: (repo: FirestoreV2Repository) => Promise<void>) => {
     const repo = repository.current;
     if (!repo || lock.current || loading) return false;
     const generation = session.current;
@@ -88,15 +80,10 @@ export function useCloudWorkspace() {
     setError('');
     setSaved(false);
     try {
-      const afterCommit = await write(repo);
+      await write(repo);
       if (generation !== session.current) return false;
       setSaved(true);
-      try {
-        await afterCommit();
-      } catch (reason) {
-        if (generation === session.current) setError('Server đã lưu. Hãy tải lại dữ liệu. ' + message(reason));
-      }
-      return generation === session.current;
+      return true;
     } catch (reason) {
       if (generation === session.current) setError(message(reason));
       return false;
@@ -129,7 +116,6 @@ export function useCloudWorkspace() {
     try {
       await save(value);
       attempts.current.delete(scope);
-      return value;
     } catch (reason) {
       const code = reason instanceof RepositoryError ? reason.code : '';
       if (code !== 'outcome-unknown' && code !== 'unavailable') attempts.current.delete(scope);
@@ -137,28 +123,21 @@ export function useCloudWorkspace() {
     }
   }
 
-  function changed<G extends Group>(repo: FirestoreV2Repository, group: G, id: string) {
-    const generation = session.current;
-    return async () => {
-      const row = await repo.readOne(group, id);
-      if (generation !== session.current) return;
-      setWorkspace(previous => ({
-        ...previous,
-        [group]: upsert(previous[group] as { data: { id: string } }[], id, row),
-      }));
-    };
-  }
-
   function saveSale(group: 'bills' | 'bookings', input: Bill | Omit<Bill, 'id'> | Booking | Omit<Booking, 'id'>) {
     return run(async repo => {
       const { id, createdAt, ...raw } = input as Booking;
       const data = { ...raw };
-      const old = workspace[group].find(row => row.data.id === id);
+      const old = id ? workspace[group].find(row => row.data.id === id) ?? await repo.readOne(group, id) : null;
+      const expected = observedVersion(input) ?? old?.version ?? null;
       if (id && !old) throw new RepositoryError('conflict', 'Hóa đơn hoặc lịch đã thay đổi. Hãy tải lại.');
-      if (old && !data.items.length) data.items = (await repo.detail(group, old)).items;
-      const saved = await withTicket(group + ':' + (id || 'new'), id || undefined, data,
-        attempt => repo.saveSale(group, attempt.id, data, old?.version ?? null, attempt.operation));
-      return changed(repo, group, saved.id);
+      if (old && !data.items.length) {
+        if (expected && (old.version.revision !== expected.revision || old.version.createOperationId !== expected.createOperationId)) {
+          throw new RepositoryError('conflict', 'Lịch đã thay đổi. Hãy mở lại bản ghi.');
+        }
+        data.items = (await repo.detail(group, old)).items;
+      }
+      await withTicket(group + ':' + (id || 'new'), id || undefined, data,
+        attempt => repo.saveSale(group, attempt.id, data, expected, attempt.operation));
     });
   }
 
@@ -168,9 +147,8 @@ export function useCloudWorkspace() {
       const data = { ...fields, categoryId: categoryId || undefined };
       const prior = workspace.services.find(row => row.data.id === id);
       if (id && !prior) throw new RepositoryError('conflict', 'Dịch vụ đã thay đổi. Hãy tải lại.');
-      const saved = await withTicket('services:' + (id || 'new'), id || undefined, data,
-        attempt => repo.saveService(attempt.id, data, prior?.version ?? null, attempt.operation));
-      return changed(repo, 'services', saved.id);
+      await withTicket('services:' + (id || 'new'), id || undefined, data,
+        attempt => repo.saveService(attempt.id, data, observedVersion(input) ?? prior?.version ?? null, attempt.operation));
     });
   }
 
@@ -180,30 +158,29 @@ export function useCloudWorkspace() {
       const data = { name, phone: phone || undefined, dob: dob || undefined };
       const prior = workspace.customers.find(row => row.data.id === id);
       if (id && !prior) throw new RepositoryError('conflict', 'Khách hàng đã thay đổi. Hãy tải lại.');
-      const saved = await withTicket('customers:' + (id || 'new'), id || undefined, data,
-        attempt => repo.saveCustomer(attempt.id, data, prior?.version ?? null, attempt.operation));
-      return changed(repo, 'customers', saved.id);
+      await withTicket('customers:' + (id || 'new'), id || undefined, data,
+        attempt => repo.saveCustomer(attempt.id, data, observedVersion(input) ?? prior?.version ?? null, attempt.operation));
     });
   }
 
   const shop = workspace.settings?.data ?? { shopName: 'Nail Spa', billTheme: 'default' };
-  function saveSettings(next: Partial<typeof shop>) {
+  function saveSettings(next: Partial<typeof shop>, expected?: Revision | null) {
     return run(async repo => {
       const data = { ...shop, ...next };
       await withTicket('settings', 'shop', data,
-        attempt => repo.saveSettings(data, workspace.settings?.version ?? null, attempt.operation));
-      const generation = session.current;
-      return async () => {
-        const settings = await repo.readOne('settings', 'shop');
-        if (generation === session.current) setWorkspace(previous => ({ ...previous, settings }));
-      };
+        attempt => repo.saveSettings(data, expected === undefined ? workspace.settings?.version ?? null : expected, attempt.operation));
     });
   }
 
-  function categories(mode: 'add' | 'remove' | 'rename' | 'order', input: string | ServiceCategory | ServiceCategory[]) {
+  function categories(mode: 'add' | 'remove' | 'rename' | 'order', input: string | ServiceCategory | ServiceCategory[], expected?: Revision) {
     return run(async repo => {
       const prior = workspace.categories;
       const all = prior?.data ?? [];
+      const observed = expected ?? (typeof input === 'string' ? undefined
+        : Array.isArray(input) ? input[0] && observedVersion(input[0]) : observedVersion(input));
+      if (observed && (observed.revision !== prior?.version.revision || observed.createOperationId !== prior.version.createOperationId)) {
+        throw new RepositoryError('conflict', 'Danh mục đã thay đổi. Hãy kiểm tra danh sách mới.');
+      }
       await withTicket('categories', undefined, [mode, input], attempt => {
         const subject = mode === 'add' ? attempt.id : mode === 'rename' ? (input as ServiceCategory).id
           : mode === 'remove' ? input as string : 'order';
@@ -213,51 +190,35 @@ export function useCloudWorkspace() {
               : all.map(row => row.id === subject ? input as ServiceCategory : row);
         return repo.saveCategories(rows, prior, mode, subject, attempt.operation);
       });
-      const generation = session.current;
-      return async () => {
-        const categories = await repo.readOne('categories', 'catalog');
-        if (generation === session.current) setWorkspace(previous => ({ ...previous, categories }));
-      };
     });
   }
 
-  function remove(group: Group, id: string) {
+  function remove(group: Group, id: string, expected?: Revision) {
     return run(async repo => {
-      const prior = workspace[group].find(row => row.data.id === id);
-      if (!prior) throw new RepositoryError('conflict', 'Bản ghi đã thay đổi. Hãy tải lại.');
-      await repo.remove(group, id, prior.version);
-      const generation = session.current;
-      return async () => {
-        if (generation !== session.current) return;
-        setWorkspace(previous => ({ ...previous, [group]: previous[group].filter(row => row.data.id !== id) }));
-      };
+      const version = expected ?? workspace[group].find(row => row.data.id === id)?.version;
+      if (!version) throw new RepositoryError('conflict', 'Bản ghi đã thay đổi. Hãy tải lại.');
+      await repo.remove(group, id, version);
     });
   }
 
-  function convert(id: string) {
+  function convert(id: string, expected?: Revision) {
     return run(async repo => {
-      const prior = workspace.bookings.find(row => row.data.id === id);
-      if (!prior) throw new RepositoryError('conflict', 'Lịch hẹn đã thay đổi. Hãy tải lại.');
-      const target = await repo.convertBooking(id, prior.version);
-      const generation = session.current;
-      return async () => {
-        const bill = await repo.readOne('bills', target);
-        if (generation !== session.current) return;
-        setWorkspace(previous => ({
-          ...previous, bookings: previous.bookings.filter(row => row.data.id !== id), bills: upsert(previous.bills, target, bill),
-        }));
-      };
+      const version = expected ?? workspace.bookings.find(row => row.data.id === id)?.version;
+      if (!version) throw new RepositoryError('conflict', 'Lịch hẹn đã thay đổi. Hãy tải lại.');
+      await repo.convertBooking(id, version);
     });
   }
 
   async function detail(group: 'bills' | 'bookings', id: string) {
     const generation = session.current;
-    const row = workspace[group].find(item => item.data.id === id);
-    if (!row || !repository.current) return null;
+    const repo = repository.current;
+    if (!repo) return null;
     setLoading(true);
     try {
-      const result = await repository.current.detail(group, row);
-      return generation === session.current ? result : null;
+      const row = workspace[group].find(item => item.data.id === id) ?? await repo.readOne(group, id);
+      if (!row) return null;
+      const result = await repo.detail(group, row);
+      return generation === session.current ? withObservedVersion(result, row.version) : null;
     } catch (reason) {
       if (generation === session.current) setError(message(reason));
       return null;
@@ -265,19 +226,6 @@ export function useCloudWorkspace() {
       if (generation === session.current) setLoading(false);
     }
   }
-
-  const previews = useCallback(async (group: 'bills' | 'bookings', ids: string[]): Promise<Map<string, ServiceItem[]>> => {
-    const generation = session.current;
-    if (!repository.current) return new Map();
-    try {
-      const rows = workspace[group].filter(row => ids.includes(row.data.id));
-      const result = await repository.current.previews(rows);
-      return generation === session.current ? result : new Map();
-    } catch (reason) {
-      if (generation === session.current) setError(message(reason));
-      return new Map();
-    }
-  }, [workspace.bills, workspace.bookings]);
 
   async function exportSnapshot() {
     const generation = session.current;
@@ -297,10 +245,13 @@ export function useCloudWorkspace() {
   }
 
   const bills = useMemo(() => workspace.bills.map(row => ({ ...row.data, items: [] })), [workspace.bills]);
-  const bookings = useMemo(() => workspace.bookings.map(row => ({ ...row.data, items: [] })), [workspace.bookings]);
-  const services = useMemo(() => workspace.services.map(row => row.data), [workspace.services]);
-  const customers = useMemo(() => workspace.customers.map(row => row.data), [workspace.customers]);
-  const categoryRows = useMemo(() => workspace.categories?.data ?? [], [workspace.categories]);
+  const bookings = useMemo(() => workspace.bookings.map(row => withObservedVersion({ ...row.data, items: [] }, row.version)),
+    [workspace.bookings]);
+  const dueBookings = useMemo(() => workspace.due.map(row => withObservedVersion({ ...row.data, items: [] }, row.version)), [workspace.due]);
+  const services = useMemo(() => workspace.services.map(row => withObservedVersion(row.data, row.version)), [workspace.services]);
+  const customers = useMemo(() => workspace.customers.map(row => withObservedVersion(row.data, row.version)), [workspace.customers]);
+  const categoryRows = useMemo(() => workspace.categories?.data.map(row => withObservedVersion(row,
+    workspace.categories?.version)) ?? [], [workspace.categories]);
   return {
     data: {
       bills, bookings, services, customers, categories: categoryRows,
@@ -315,6 +266,9 @@ export function useCloudWorkspace() {
       ...shop, updateShopName: (shopName: string) => saveSettings({ shopName }),
       updateBillTheme: (billTheme: string) => saveSettings({ billTheme }),
     },
-    ready, loading, saving, error, saved, reload, convert, detail, exportSnapshot, previews,
+    ready: realtimeRepository !== null, loading, viewLoading: workspace.loading, saving, error, saved, reload, convert, detail, exportSnapshot,
+    realtimeRepository, setView, setMonth, refresh, reportError, dueBookings, dueReady: workspace.dueReady, offline: workspace.offline,
+    removeRecord: remove, removeCategory: (id: string, expected?: Revision) => categories('remove', id, expected),
+    saveSettings, settingsVersion: workspace.settings?.version ?? null,
   };
 }

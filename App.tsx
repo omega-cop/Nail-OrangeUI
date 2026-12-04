@@ -17,6 +17,8 @@ import { formatSpecificDateTime } from './utils/dateUtils';
 import { accountStorageKey } from './lib/accountStorage';
 import { usingCloudData } from './lib/firebase';
 import type { useCloudWorkspace, ActionResult } from './hooks/useCloudWorkspace';
+import { observedVersion } from './lib/data/observedVersion';
+import type { Revision } from './lib/data/firestoreRepositoryV2';
 
 export type AppProps = { uid: string; onOpenAccount: () => void };
 type LocalData = ReturnType<typeof useBills> & ReturnType<typeof useBookings> & ReturnType<typeof useServices>
@@ -45,6 +47,12 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
   const { shopName, updateShopName, billTheme, updateBillTheme } = data;
   
   const [currentView, setCurrentView] = useState<View>('dashboard');
+  const selectCloudView = cloud?.setView;
+  const selectCloudMonth = cloud?.setMonth;
+  useEffect(() => {
+    selectCloudView?.(currentView);
+    if (currentView === 'revenue-calendar') selectCloudMonth?.('');
+  }, [currentView, selectCloudView, selectCloudMonth]);
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
@@ -55,6 +63,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
   // State for Shop Name Editor
   const [isEditingShopName, setIsEditingShopName] = useState(false);
   const [tempShopName, setTempShopName] = useState('');
+  const editShopVersion = useRef<Revision | null>(null);
 
   // State for Theme Selector
   const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
@@ -133,12 +142,25 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
   }, []);
 
   // --- Booking Timer Logic (Catch-up Mechanism) ---
+  const reminderBookings = cloud?.dueBookings ?? bookings;
+  const refreshDueQueue = Boolean(cloud?.dueReady);
+  useEffect(() => {
+    if (!refreshDueQueue) return;
+    const current = new Map(reminderBookings.map(booking => [booking.id, booking]));
+    setDueBookingQueue(queue => {
+      const next = queue.flatMap(booking => {
+        const active = current.get(booking.id);
+        return active && Date.parse(active.date) <= Date.now() ? [active] : [];
+      });
+      return next.length === queue.length && next.every((booking, index) => booking === queue[index]) ? queue : next;
+    });
+  }, [refreshDueQueue, reminderBookings]);
   useEffect(() => {
       const checkBookings = () => {
           const now = new Date();
           const newDueBookings: Booking[] = [];
           
-          bookings.forEach(booking => {
+          reminderBookings.forEach(booking => {
               const bookingDate = new Date(booking.date);
               
               // CATCH-UP LOGIC:
@@ -169,7 +191,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 
       const intervalId = setInterval(checkBookings, 5000); // Check every 5 seconds
       return () => clearInterval(intervalId);
-  }, [bookings, notifiedBookingIds]);
+  }, [reminderBookings, notifiedBookingIds]);
 
 
   const handleDownloadData = async () => {
@@ -204,6 +226,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 
   // Handlers for Shop Name Editing
   const openShopNameEditor = () => {
+    editShopVersion.current = cloud?.settingsVersion ?? null;
     setTempShopName(shopName);
     setIsEditingShopName(true);
   };
@@ -211,7 +234,9 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
   const saveShopName = async (e: React.FormEvent) => {
     e.preventDefault();
     if (tempShopName.trim()) {
-      if (await updateShopName(tempShopName.trim()) === false) return;
+      const stored = cloud ? cloud.saveSettings({ shopName: tempShopName.trim() }, editShopVersion.current)
+        : updateShopName(tempShopName.trim());
+      if (await stored === false) return;
       setIsEditingShopName(false);
     }
   };
@@ -226,7 +251,8 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
   ];
 
   const handleSelectTheme = async (themeId: string) => {
-    if (await updateBillTheme(themeId) === false) return;
+    const stored = cloud ? cloud.saveSettings({ billTheme: themeId }, editShopVersion.current) : updateBillTheme(themeId);
+    if (await stored === false) return;
     setIsThemeModalOpen(false);
     setIsSettingsMenuOpen(false);
   };
@@ -293,7 +319,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 
   const handleConvertToBill = async (booking: Booking) => {
       if (window.confirm(`Xác nhận chuyển lịch hẹn của "${booking.customerName}" thành hóa đơn?`)) {
-          if (cloud) { await cloud.convert(booking.id); return; }
+          if (cloud) { await cloud.convert(booking.id, observedVersion(booking)); return; }
           const { id, ...billData } = booking;
           const currentTimestamp = new Date().toISOString();
           const newBill = {
@@ -348,7 +374,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 
   // --- Cascade Delete Customer Logic ---
   const handleFullCustomerDelete = (customer: { id?: string, name: string }) => {
-      if (cloud) return customer.id ? deleteCustomer(customer.id) : false;
+      if (cloud) return customer.id ? cloud.removeRecord('customers', customer.id, observedVersion(customer)) : false;
       // 1. Delete all bills for this customer
       const customerNameNormalized = customer.name.toLowerCase().trim();
       
@@ -375,7 +401,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
   const currentDueBooking = dueBookingQueue.length > 0 ? dueBookingQueue[0] : null;
 
   const processNextBooking = () => {
-      setDueBookingQueue(prev => prev.slice(1));
+      setDueBookingQueue(prev => prev.filter(booking => booking.id !== currentDueBooking?.id));
       // Reset states
       setIsSnoozeMode(false);
       setSnoozeDuration(null);
@@ -384,7 +410,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 
   const confirmDueBooking = async () => {
       if (currentDueBooking) {
-          if (cloud) { if (await cloud.convert(currentDueBooking.id)) processNextBooking(); return; }
+          if (cloud) { if (await cloud.convert(currentDueBooking.id, observedVersion(currentDueBooking))) processNextBooking(); return; }
           const { id, ...billData } = currentDueBooking;
           // Set to current time when converting
           const newBill = { ...billData, date: new Date().toISOString() };
@@ -426,7 +452,9 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 
   const deleteDueBooking = async () => {
       if (currentDueBooking) {
-          if (await deleteBooking(currentDueBooking.id) === false) return;
+          const answer = cloud ? await cloud.removeRecord('bookings', currentDueBooking.id, observedVersion(currentDueBooking))
+            : await deleteBooking(currentDueBooking.id);
+          if (answer === false) return;
           processNextBooking();
       }
   };
@@ -460,11 +488,11 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
             services={services} 
             addService={addService} 
             updateService={updateService} 
-            deleteService={deleteService}
+            deleteService={cloud ? (id, expected) => cloud.removeRecord('services', id, expected) : deleteService}
             categories={categories}
             addCategory={addCategory}
             updateCategory={updateCategory}
-            deleteCategory={deleteCategory}
+            deleteCategory={cloud ? cloud.removeCategory : deleteCategory}
             reorderCategories={reorderCategories}
         />;
       case 'customers':
@@ -477,11 +505,19 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
           onDeleteCustomer={handleFullCustomerDelete}
         />;
       case 'revenue-calendar':
-        return <RevenueCalendar bills={bills} businessZone={Boolean(cloud)} onBack={() => setCurrentView('dashboard')} onSelectDate={(date) => { setTargetDate(date); setCurrentView('list'); }} />;
+        return <RevenueCalendar bills={bills} businessZone={Boolean(cloud)} onMonthChange={cloud?.setMonth}
+          onBack={() => setCurrentView('dashboard')} onSelectDate={(date) => {
+            if (cloud) setActiveListTab('bills');
+            setTargetDate(date);
+            setCurrentView('list');
+          }} />;
       case 'list':
       default:
         return <BillList 
-            loadPreviews={cloud?.previews}
+            serverRepository={cloud?.realtimeRepository}
+            serverRefresh={cloud?.refresh}
+            onReadError={cloud?.reportError}
+            onServerDelete={cloud?.removeRecord}
             loadBill={cloud ? id => cloud.detail('bills', id) : undefined}
             businessZone={Boolean(cloud)}
             bills={bills} 
@@ -520,10 +556,13 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 
   return (
     <div className="min-h-screen font-sans text-text-main flex flex-col selection:bg-primary/20">
-      {cloud && (cloud.loading || cloud.saving || cloud.error || cloud.saved) && (
+      {cloud && (cloud.loading || cloud.viewLoading || cloud.saving || cloud.error || cloud.saved || cloud.offline) && (
         <div className="fixed top-2 right-2 left-2 sm:left-auto z-[110] rounded-xl border border-gray-200 bg-white px-4 py-2 shadow-card text-sm">
           {cloud.error ? <span role="alert">{cloud.error}</span> : (
-            <span role="status">{cloud.loading ? 'Đang tải dữ liệu…' : cloud.saving ? 'Đang lưu…' : 'Đã lưu.'}</span>
+            <span role="status">{cloud.offline ? cloud.viewLoading || !cloud.ready
+              ? 'Mất kết nối. Cần kết nối mạng để tải dữ liệu.'
+              : 'Mất kết nối. Đang hiển thị dữ liệu đã xác nhận.'
+              : cloud.loading || cloud.viewLoading ? 'Đang tải dữ liệu…' : cloud.saving ? 'Đang lưu…' : 'Đã lưu.'}</span>
           )}
           {cloud.error && <button type="button" disabled={cloud.loading || cloud.saving}
             onClick={() => void cloud.reload()} className="ml-2 font-semibold text-primary">Tải lại</button>}
@@ -753,6 +792,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
                       </div>
                       <button
                         onClick={() => {
+                            editShopVersion.current = cloud?.settingsVersion ?? null;
                             setIsThemeModalOpen(true);
                             setIsSettingsMenuOpen(false);
                         }}
@@ -780,8 +820,8 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
         </div>
       </header>
       
-      <main className="flex-grow p-4 sm:p-6 pb-28" aria-busy={cloud?.loading || cloud?.saving || undefined}>
-        <div className="max-w-7xl mx-auto">
+      <main className="flex-grow p-4 sm:p-6 pb-28" aria-busy={cloud?.loading || cloud?.viewLoading || cloud?.saving || undefined}>
+        <div className={`max-w-7xl mx-auto${cloud?.viewLoading ? ' invisible' : ''}`}>
          {(!cloud || cloud.ready) && renderView()}
         </div>
       </main>

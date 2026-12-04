@@ -4,6 +4,7 @@ import type { Bill, ServiceItem, PredefinedService, ServiceCategory, Booking, Cu
 import { TrashIcon, ChevronDownIcon, ChevronUpIcon, CakeIcon } from './icons';
 import { getTodayDateString, formatCurrency, getCurrentTimeString } from '../utils/dateUtils';
 import { businessDate, businessDateBounds, businessTime } from '../lib/data/businessDates';
+import { observedVersion, withObservedVersion } from '../lib/data/observedVersion';
 
 interface BillEditorProps {
   bill: Bill | null;
@@ -293,7 +294,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
         (billData as any).createdAt = (bill as Booking).createdAt;
     }
 
-    onSave(billData as Bill);
+    onSave(withObservedVersion(billData as Bill, bill ? observedVersion(bill) : undefined));
   };
 
   const handleBlur = () => {

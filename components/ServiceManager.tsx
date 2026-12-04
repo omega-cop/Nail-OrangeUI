@@ -3,16 +3,18 @@ import type { PredefinedService, ServiceCategory, PriceVariant } from '../types'
 import { PencilIcon, TrashIcon, PlusIcon, Bars2Icon } from './icons';
 import { formatCurrency } from '../utils/dateUtils';
 import type { ActionResult } from '../hooks/useCloudWorkspace';
+import { observedVersion } from '../lib/data/observedVersion';
+import type { Revision } from '../lib/data/firestoreRepositoryV2';
 
 interface ServiceManagerProps {
   services: PredefinedService[];
   addService: (service: Omit<PredefinedService, 'id'>) => ActionResult;
   updateService: (service: PredefinedService) => ActionResult;
-  deleteService: (id: string) => ActionResult;
+  deleteService: (id: string, expected?: Revision) => ActionResult;
   categories: ServiceCategory[];
   addCategory: (name: string) => ActionResult;
   updateCategory: (category: ServiceCategory) => ActionResult;
-  deleteCategory: (id: string) => ActionResult;
+  deleteCategory: (id: string, expected?: Revision) => ActionResult;
   reorderCategories?: (categories: ServiceCategory[]) => ActionResult;
   saving?: boolean;
 }
@@ -42,6 +44,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
 
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [deleteType, setDeleteType] = useState<'service' | 'category' | null>(null);
+  const deletingVersion = useRef<Revision>();
 
   // --- DnD State ---
   const dragItem = useRef<number | null>(null);
@@ -127,6 +130,8 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
   };
 
   const confirmDeleteService = (id: string) => {
+      const row = services.find(service => service.id === id);
+      deletingVersion.current = row ? observedVersion(row) : undefined;
       setDeleteConfirmId(id);
       setDeleteType('service');
   };
@@ -155,6 +160,8 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
   };
 
   const confirmDeleteCategory = (id: string) => {
+      const row = categories.find(category => category.id === id);
+      deletingVersion.current = row ? observedVersion(row) : undefined;
       setDeleteConfirmId(id);
       setDeleteType('category');
   };
@@ -162,9 +169,9 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
   // --- Execute Delete ---
   const executeDelete = async () => {
       if (deleteType === 'service' && deleteConfirmId) {
-          if (await deleteService(deleteConfirmId) === false) return;
+          if (await deleteService(deleteConfirmId, deletingVersion.current) === false) return;
       } else if (deleteType === 'category' && deleteConfirmId) {
-          if (await deleteCategory(deleteConfirmId) === false) return;
+          if (await deleteCategory(deleteConfirmId, deletingVersion.current) === false) return;
       }
       setDeleteConfirmId(null);
       setDeleteType(null);

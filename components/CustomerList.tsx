@@ -4,6 +4,7 @@ import type { Bill, Customer } from '../types';
 import { formatCurrency, formatDateTime } from '../utils/dateUtils';
 import type { ActionResult } from '../hooks/useCloudWorkspace';
 import { customerRevenueKey, profileRevenueKey } from '../lib/data/revenue';
+import { observedVersion, withObservedVersion } from '../lib/data/observedVersion';
 import { GoldMedalIcon, SilverMedalIcon, BronzeMedalIcon, UserPlusIcon, PhoneIcon, CakeIcon, PencilIcon, TrashIcon } from './icons';
 
 interface VisitRecord {
@@ -80,7 +81,7 @@ const CustomerList: React.FC<CustomerListProps> = ({
             
             const visits = billStats ? billStats.visits.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()) : [];
 
-            mergedStats.push({
+            mergedStats.push(withObservedVersion({
                 id: cust.id,
                 name: cust.name, // Keep original casing from record
                 phone: cust.phone,
@@ -89,7 +90,7 @@ const CustomerList: React.FC<CustomerListProps> = ({
                 visitCount: visits.length,
                 lastVisitDate: visits[0]?.date || '',
                 visitHistory: visits,
-            });
+            }, observedVersion(cust)));
 
             processedNames.delete(lowerName); // Mark as processed
         });
@@ -278,7 +279,7 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customerStat,
             ...data
         };
         // Use old name from customerStat to find and replace bills
-        if (await onUpdate(customerStat.name, updatedCustomerObj) === false) return;
+        if (await onUpdate(customerStat.name, withObservedVersion(updatedCustomerObj, observedVersion(customerStat))) === false) return;
         
         setIsEditing(false);
         onClose(); 

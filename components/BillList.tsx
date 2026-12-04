@@ -3,6 +3,9 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import type { Bill, Booking, ServiceItem } from '../types';
 import type { ActionResult } from '../hooks/useCloudWorkspace';
 import { businessDate } from '../lib/data/businessDates';
+import { observedVersion, withObservedVersion } from '../lib/data/observedVersion';
+import type { FirestoreV2Repository, Revision, SaleGroup } from '../lib/data/firestoreRepositoryV2';
+import { usePagedSales } from '../hooks/usePagedSales';
 import { PencilIcon, TrashIcon, PlusIcon, MagnifyingGlassIcon, CalendarDaysIcon, XMarkIcon, ArrowUpIcon, BillIcon, ClockIcon, ArrowRightOnRectangleIcon, CheckIcon } from './icons';
 import { formatCurrency, formatDateTime, getBillDateCategory } from '../utils/dateUtils';
 import BillViewModal from './BillViewModal';
@@ -25,9 +28,12 @@ interface BillListProps {
   onAddNewBooking?: () => void; // New prop for adding booking
   initialTab?: 'bills' | 'bookings'; // Control which tab is open by default
   onTabChange?: (tab: 'bills' | 'bookings') => void; // Notify parent of tab change
-  loadPreviews?: (group: 'bills' | 'bookings', ids: string[]) => Promise<Map<string, ServiceItem[]>>;
   loadBill?: (id: string) => Promise<Bill | null>;
   businessZone?: boolean;
+  serverRepository?: FirestoreV2Repository | null;
+  serverRefresh?: number;
+  onReadError?: (error: unknown) => void;
+  onServerDelete?: (group: SaleGroup, id: string, version?: Revision) => ActionResult;
 }
 
 const PAGE_SIZE = 20;
@@ -146,21 +152,25 @@ const formatBookingDateTime = (isoString: string): string => {
 const BillList: React.FC<BillListProps> = ({ 
     bills, onEdit, onDelete, onAddNew, shopName, billTheme, initialDate, onClearTargetDate,
     bookings = [], onEditBooking, onDeleteBooking, onConvertToBill, onAddNewBooking, initialTab = 'bills', onTabChange,
-    loadPreviews, loadBill, businessZone = false
+    loadBill, businessZone = false, serverRepository = null, serverRefresh = 0, onReadError, onServerDelete
 }) => {
   const [activeTab, setActiveTab] = useState<'bills' | 'bookings'>(initialTab);
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterDate, setFilterDate] = useState('');
+  const [filterDate, setFilterDate] = useState(initialDate ?? '');
   const [viewingBill, setViewingBill] = useState<Bill | null>(null);
   const [previews, setPreviews] = useState(new Map<string, ServiceItem[]>());
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [deleteType, setDeleteType] = useState<'bill' | 'booking'>('bill');
+  const deleteVersion = useRef<Revision>();
   
   // Lazy Load States
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const observerTarget = useRef<HTMLDivElement>(null);
+  const localPageTimer = useRef<ReturnType<typeof setTimeout>>();
+  const remote = usePagedSales(serverRepository, activeTab, filterDate, searchTerm, PAGE_SIZE, serverRefresh, onReadError);
+  useEffect(() => () => clearTimeout(localPageTimer.current), []);
 
   useEffect(() => {
     if (initialDate) {
@@ -211,15 +221,18 @@ const BillList: React.FC<BillListProps> = ({
       if (onClearTargetDate) onClearTargetDate();
   };
 
-  const handleDeleteClick = (e: React.MouseEvent, id: string, type: 'bill' | 'booking') => {
+  const handleDeleteClick = (e: React.MouseEvent, row: Bill, type: 'bill' | 'booking') => {
       e.stopPropagation();
-      setDeleteConfirmId(id);
+      deleteVersion.current = observedVersion(row);
+      setDeleteConfirmId(row.id);
       setDeleteType(type);
   };
 
   const confirmDelete = async () => {
       if (deleteConfirmId) {
-          if (deleteType === 'bill') {
+          if (serverRepository && onServerDelete) {
+            if (await onServerDelete(deleteType === 'bill' ? 'bills' : 'bookings', deleteConfirmId, deleteVersion.current) === false) return;
+          } else if (deleteType === 'bill') {
             if (await onDelete(deleteConfirmId) === false) return;
           } else if (deleteType === 'booking' && onDeleteBooking) {
             if (await onDeleteBooking(deleteConfirmId) === false) return;
@@ -264,23 +277,25 @@ const BillList: React.FC<BillListProps> = ({
   // --- Data for display (Pagination) ---
   const currentList = activeTab === 'bills' ? filteredBills : filteredBookings;
   const visibleItems = useMemo(() => {
+    if (serverRepository) return remote.rows.map(row => withObservedVersion({ ...row.data, items: [] }, row.version));
     return currentList.slice(0, visibleCount);
-  }, [currentList, visibleCount]);
+  }, [currentList, visibleCount, remote.rows, serverRepository]);
 
   useEffect(() => {
-    if (!loadPreviews) return;
+    if (!serverRepository) return;
     let active = true;
     setPreviews(new Map());
-    void loadPreviews(activeTab, visibleItems.map(row => row.id)).then(items => { if (active) setPreviews(items); });
+    const details = serverRepository.previews(remote.rows);
+    void details.then(items => { if (active) setPreviews(items); }, reason => { if (active) onReadError?.(reason); });
     return () => { active = false; };
-  }, [activeTab, visibleItems, loadPreviews]);
+  }, [serverRepository, remote.rows, onReadError]);
 
   async function showBill(bill: Bill) {
     const full = loadBill ? await loadBill(bill.id) : bill;
     if (full) setViewingBill(full);
   }
   
-  const hasMore = visibleCount < currentList.length;
+  const hasMore = serverRepository ? remote.more : visibleCount < currentList.length;
 
   // --- Grouping Logic for Bills ---
   const groupedBills = useMemo(() => {
@@ -321,10 +336,11 @@ const BillList: React.FC<BillListProps> = ({
   useEffect(() => {
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting && hasMore && !isLoadingMore) {
+        if (entries[0].isIntersecting && hasMore && !isLoadingMore && !remote.loading) {
+          if (serverRepository) { remote.next(); return; }
           setIsLoadingMore(true);
           // Simulate network delay for smoother UX (like Facebook)
-          setTimeout(() => {
+          localPageTimer.current = setTimeout(() => {
             setVisibleCount((prev) => prev + PAGE_SIZE);
             setIsLoadingMore(false);
           }, 800); 
@@ -338,11 +354,9 @@ const BillList: React.FC<BillListProps> = ({
     }
 
     return () => {
-      if (observerTarget.current) {
-        observer.unobserve(observerTarget.current);
-      }
+      observer.disconnect();
     };
-  }, [hasMore, isLoadingMore]);
+  }, [hasMore, isLoadingMore, remote.loading, remote.next, serverRepository]);
 
   const categories = activeTab === 'bills' ? Object.keys(groupedBills) : Object.keys(groupedBookings);
 
@@ -476,7 +490,7 @@ const BillList: React.FC<BillListProps> = ({
                                             <PencilIcon className="w-5 h-5" />
                                         </button>
                                         <button 
-                                            onClick={(e) => handleDeleteClick(e, bill.id, 'bill')} 
+                                            onClick={(e) => handleDeleteClick(e, bill, 'bill')}
                                             className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors"
                                             title="Xóa"
                                         >
@@ -530,7 +544,7 @@ const BillList: React.FC<BillListProps> = ({
                                             <PencilIcon className="w-5 h-5" />
                                         </button>
                                         <button 
-                                            onClick={(e) => handleDeleteClick(e, booking.id, 'booking')} 
+                                            onClick={(e) => handleDeleteClick(e, booking, 'booking')}
                                             className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors"
                                             title="Xóa"
                                         >
@@ -548,7 +562,7 @@ const BillList: React.FC<BillListProps> = ({
           
           {/* Skeleton Loader / Observer Target */}
           <div ref={observerTarget} className="py-4 space-y-4">
-             {isLoadingMore && (
+             {(isLoadingMore || remote.loading) && (
                 <>
                     <BillSkeleton />
                     <BillSkeleton />

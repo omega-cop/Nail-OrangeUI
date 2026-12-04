@@ -18,7 +18,7 @@ AUTH-10B đạt 7/7 trên Firebase DEV theo kết quả người dùng xác nh�
 
 ## 3. Firestore và đồng bộ
 
-Kiến trúc DB-01 đã được duyệt ngày 04/12/2026. Người dùng đã chấp nhận DB-02 đến DB-05, gồm Rules v1/v2 và smoke test trên Firebase DEV. Tám chức năng có chế độ Firestore DEV trên localhost. DB-06 chờ phê duyệt triển khai. Xem kết quả thực tế trong [PROGRESS](PROGRESS.md). Các ca Authentication đang mở giữ trong checklist trước Production.
+Kiến trúc DB-01 đã được duyệt ngày 04/12/2026. DB-02 đến DB-05 đã được nghiệm thu, gồm Rules v1/v2 và smoke test Firebase DEV. DB-06 đã đạt trên Emulator và Firebase DEV từ localhost, gồm listener theo UID, phân trang và kiểm tra mở lại PWA lúc offline bằng Chrome. Local Storage vẫn là nguồn mặc định. DB-07 chờ phê duyệt. Xem kết quả trong [PROGRESS](PROGRESS.md). Các ca Authentication đang mở giữ trong checklist trước Production.
 
 | Bước | Phạm vi và thứ tự | Tiêu chí nghiệm thu |
 | --- | --- | --- |

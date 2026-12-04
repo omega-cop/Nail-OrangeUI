@@ -1,18 +1,20 @@
 import { beforeAuthStateChanged, onIdTokenChanged, type Auth, type User } from 'firebase/auth';
 import {
-  Timestamp, collection, doc, getDocFromServer, getDocsFromServer, query, where, runTransaction,
+  Timestamp, collection, doc, documentId, getDocFromServer, getDocsFromServer, onSnapshot, query, where, runTransaction,
   serverTimestamp, orderBy, limit, startAfter, type DocumentData, type Firestore, type Transaction,
-  type QueryDocumentSnapshot, type DocumentSnapshot,
+  type QueryDocumentSnapshot, type DocumentSnapshot, type Query, type QueryConstraint, type DocumentReference,
 } from 'firebase/firestore';
 import type { Bill, Booking, Customer, PredefinedService, PriceVariant, ServiceCategory, ServiceItem } from '../../types.ts';
 import { getDevFirestore } from '../firestore.ts';
-import { parseInstant } from './businessDates.ts';
+import { businessDateBounds, parseInstant } from './businessDates.ts';
 import { encode, requireData, sameFields, validateDraftKeys, validateId, validateNewTotal } from './firestoreCodec.ts';
-import { RepositoryError, type BusinessSnapshot, type Draft } from './repository.ts';
+import { RepositoryError, type BusinessDateRange, type BusinessSnapshot, type Draft } from './repository.ts';
+import { SharedReads, type ReadObserver } from './sharedReads.ts';
+import { salesScopeKey } from './salesRanges.ts';
 
 type Group = 'bills' | 'bookings' | 'services' | 'customers' | 'settings' | 'categories';
 type GroupWithEntries = 'bills' | 'bookings' | 'services' | 'categories';
-type SaleGroup = 'bills' | 'bookings';
+export type SaleGroup = 'bills' | 'bookings';
 type Mode = 'add' | 'remove' | 'rename' | 'order';
 type Fields = Record<string, unknown>;
 type Entry = Fields & { key: string };
@@ -22,6 +24,11 @@ export type BillSummary = Omit<Bill, 'items'>;
 export type BookingSummary = Omit<Booking, 'items'>;
 export interface Shop { shopName: string; billTheme: string }
 export interface RecordHeader<T> { data: T; version: Revision; versionId?: string }
+export type SaleHeader = RecordHeader<BillSummary | BookingSummary>;
+export type SalesScope = { group: SaleGroup; dates?: BusinessDateRange };
+declare const cursorBrand: unique symbol;
+export type SalesCursor = { readonly [cursorBrand]: true };
+export type SalesPage = { rows: SaleHeader[]; next: SalesCursor | null; revision: number };
 export interface Workspace {
   bills: RecordHeader<BillSummary>[];
   bookings: RecordHeader<BookingSummary>[];
@@ -113,6 +120,11 @@ export class FirestoreV2Repository {
   private readonly abort = new AbortController();
   private readonly stop: (() => void)[];
   private readonly details = new Map<string, ServiceItem[]>();
+  private readonly live = new SharedReads();
+  private readonly cursors = new WeakMap<SalesCursor, { scope: string; last: QueryDocumentSnapshot; revision: number }>();
+  private readonly histories = new Map<string, { revision: number; pending: Promise<SalesPage> }>();
+  private readonly catalogCache = new Map<string, DocumentData[]>();
+  private readonly metrics = { queries: 0, documents: 0, listenersStarted: 0, serverSnapshots: 0, snapshotDocuments: 0, changedDocuments: 0 };
 
   constructor(db: Firestore, auth: Auth, user: User) {
     this.db = db;
@@ -133,7 +145,26 @@ export class FirestoreV2Repository {
     if (this.abort.signal.aborted) return;
     this.abort.abort();
     this.stop.forEach(stop => stop());
+    this.live.close();
     this.details.clear();
+    this.histories.clear();
+    this.catalogCache.clear();
+  }
+
+  readMetrics() { return { ...this.metrics, activeListeners: this.live.size }; }
+
+  private async readQuery(ref: Query) {
+    const snapshot = await getDocsFromServer(ref);
+    this.metrics.queries++;
+    this.metrics.documents += snapshot.size;
+    return snapshot;
+  }
+
+  private async readDocument(ref: DocumentReference) {
+    const snapshot = await getDocFromServer(ref);
+    this.metrics.queries++;
+    this.metrics.documents += Number(snapshot.exists());
+    return snapshot;
   }
 
   private active() {
@@ -185,7 +216,7 @@ export class FirestoreV2Repository {
 
   private async checkOnline(op: Operation) {
     if (globalThis.navigator?.onLine === false) throw offline();
-    const base = await getDocFromServer(this.marker());
+    const base = await this.readDocument(this.marker());
     op.check();
     if (base.metadata.fromCache || base.metadata.hasPendingWrites) throw offline();
     return base.data()?.revision ?? 0;
@@ -232,7 +263,7 @@ export class FirestoreV2Repository {
       for (;;) {
         const path = query(this.group('entries'), where('version', 'in', keys), orderBy('__name__'),
           ...(previous ? [startAfter(previous)] : []), limit(200));
-        const snapshot = await getDocsFromServer(path);
+        const snapshot = await this.readQuery(path);
         op.check();
         for (const item of snapshot.docs) {
           const row = item.data();
@@ -253,7 +284,7 @@ export class FirestoreV2Repository {
     let previous: QueryDocumentSnapshot | undefined;
     for (;;) {
       const path = query(this.group(group), orderBy('__name__'), ...(previous ? [startAfter(previous)] : []), limit(200));
-      const page = await getDocsFromServer(path);
+      const page = await this.readQuery(path);
       op.check();
       documents.push(...page.docs);
       if (page.size < 200) return documents;
@@ -266,7 +297,7 @@ export class FirestoreV2Repository {
       const before = await this.checkOnline(op);
       const [bills, bookings, customers, services, category, settings] = await Promise.all([
         this.scan('bills', op), this.scan('bookings', op), this.scan('customers', op), this.scan('services', op),
-        getDocFromServer(this.ref('categories', 'catalog')), getDocFromServer(this.ref('settings', 'shop')),
+        this.readDocument(this.ref('categories', 'catalog')), this.readDocument(this.ref('settings', 'shop')),
       ]);
       op.check();
       const versions: string[] = category.exists() ? [category.get('versionId')] : [];
@@ -292,12 +323,172 @@ export class FirestoreV2Repository {
     });
   }
 
+  private saleQuery(scope: SalesScope, size?: number, after?: QueryDocumentSnapshot) {
+    const constraints: QueryConstraint[] = [];
+    if (scope.dates) {
+      const { start, end } = businessDateBounds(scope.dates);
+      constraints.push(where('date', '>=', Timestamp.fromDate(start)), where('date', '<', Timestamp.fromDate(end)));
+    }
+    const direction = scope.group === 'bills' ? 'desc' : 'asc';
+    constraints.push(orderBy('date', direction), orderBy(documentId(), direction));
+    if (after) constraints.push(startAfter(after));
+    if (size) constraints.push(limit(size));
+    return query(this.group(scope.group), ...constraints);
+  }
+
+  private cursor(scope: SalesScope, last: QueryDocumentSnapshot, revision: number) {
+    const cursor = Object.freeze({}) as SalesCursor;
+    this.cursors.set(cursor, { scope: salesScopeKey(scope), last, revision });
+    return cursor;
+  }
+
+  async readSales(scope: SalesScope, size?: number, cursor?: SalesCursor): Promise<SalesPage> {
+    return this.execute(async op => {
+      const revision = await this.checkOnline(op);
+      const anchor = cursor && this.cursors.get(cursor);
+      requireData(!cursor || anchor?.scope === salesScopeKey(scope), 'Cursor không thuộc truy vấn hoặc phiên hiện tại.');
+      if (anchor && anchor.revision !== revision) throw conflict();
+      let last = anchor?.last;
+      const docs: QueryDocumentSnapshot[] = [];
+      let hasMore = true;
+      do {
+        const remaining = size === undefined ? 200 : Math.min(200, size - docs.length);
+        requireData(Number.isSafeInteger(remaining) && remaining > 0, 'Số dòng truy vấn không hợp lệ.');
+        const response = await this.readQuery(this.saleQuery(scope, remaining + 1, last));
+        op.check();
+        if (response.metadata.fromCache || response.metadata.hasPendingWrites) throw offline();
+        const page = response.docs.slice(0, remaining);
+        docs.push(...page);
+        hasMore = response.size > remaining;
+        last = page.at(-1) ?? last;
+      } while (hasMore && (size === undefined || docs.length < size));
+      if (await this.checkOnline(op) !== revision) throw conflict();
+      return { rows: docs.map(row => fromSale(row)), next: hasMore && last ? this.cursor(scope, last, revision) : null, revision };
+    });
+  }
+
+  salesHistory(scope: SalesScope, revision: number): Promise<SalesPage> {
+    this.active();
+    const key = salesScopeKey(scope);
+    const cached = this.histories.get(key);
+    if (cached?.revision === revision) return cached.pending;
+    const pending = this.readSales(scope).then(page => {
+      if (page.revision < revision) throw conflict();
+      if (this.histories.get(key)?.pending === pending) this.histories.set(key, { revision: page.revision, pending });
+      return page;
+    }).catch(reason => {
+      if (this.histories.get(key)?.pending === pending) this.histories.delete(key);
+      throw reason;
+    });
+    if (this.histories.size >= 4) this.histories.delete(this.histories.keys().next().value!);
+    this.histories.set(key, { revision, pending });
+    return pending;
+  }
+
+  private observe<T>(key: string, watch: (receive: (rows: QueryDocumentSnapshot[], cached: boolean, pending: boolean) => void,
+    error: (reason: unknown) => void) => () => void, decode: (rows: QueryDocumentSnapshot[]) => T | Promise<T>,
+    observer: ReadObserver<T>) {
+    this.active();
+    return this.live.use(key, channel => {
+      let stopped = false;
+      let decoded: T | undefined;
+      let confirmed = new Map<string, string>();
+      let generation = 0;
+      const stop = watch((rows, cached, pending) => {
+        if (stopped || this.abort.signal.aborted || pending) return;
+        const seq = ++generation;
+        if (cached) { channel.value(decoded as T, 'cache'); return; }
+        const next = new Map(rows.map(row => [row.id, JSON.stringify([row.get('revision'), row.get('createOperationId')])]));
+        const changes = rows.filter(row => next.get(row.id) !== confirmed.get(row.id)).length;
+        this.metrics.serverSnapshots++;
+        this.metrics.snapshotDocuments += rows.length;
+        this.metrics.changedDocuments += changes;
+        if (decoded !== undefined && !changes && confirmed.size === next.size) {
+          channel.value(decoded, 'server');
+          return;
+        }
+        void Promise.resolve().then(() => decode(rows)).then(data => {
+          if (stopped || this.abort.signal.aborted || seq !== generation) return;
+          confirmed = next;
+          decoded = data;
+          channel.value(data, 'server');
+        }).catch(reason => {
+          if (!stopped && !this.abort.signal.aborted && seq === generation) channel.error(normalize(reason, false));
+        });
+      }, reason => channel.error(normalize(reason, false)));
+      this.metrics.listenersStarted++;
+      return () => { stopped = true; stop(); };
+    }, observer);
+  }
+
+  private observeQuery<T>(key: string, ref: Query, decode: (rows: QueryDocumentSnapshot[]) => T | Promise<T>, observer: ReadObserver<T>) {
+    return this.observe(key, (next, error) => onSnapshot(ref, { includeMetadataChanges: true },
+      snapshot => next(snapshot.docs.slice(), snapshot.metadata.fromCache, snapshot.metadata.hasPendingWrites), error), decode, observer);
+  }
+
+  private observeDocument<T>(ref: DocumentReference, decode: (rows: QueryDocumentSnapshot[]) => T | Promise<T>, observer: ReadObserver<T>) {
+    return this.observe(ref.path, (next, error) => onSnapshot(ref, { includeMetadataChanges: true },
+      snapshot => next(snapshot.exists() ? [snapshot] : [], snapshot.metadata.fromCache, snapshot.metadata.hasPendingWrites), error), decode, observer);
+  }
+
+  observeSales(scope: SalesScope, size: number | undefined, observer: ReadObserver<{ rows: SaleHeader[]; more: boolean }>) {
+    return this.observeQuery(salesScopeKey(scope) + ':' + size, this.saleQuery(scope, size === undefined ? undefined : size + 1),
+      rows => ({ rows: rows.slice(0, size ?? rows.length).map(row => fromSale(row)), more: size !== undefined && rows.length > size }), observer);
+  }
+
+  observeRevision(observer: ReadObserver<number>) {
+    return this.observeDocument(this.marker(), rows => rows[0]?.get('revision') ?? 0, observer);
+  }
+
+  observeCustomers(observer: ReadObserver<Workspace['customers']>) {
+    return this.observeQuery('customers', this.group('customers'), rows => rows.map(row => {
+      const { name, phone, dob } = row.data();
+      return dataOf(row, { id: row.id, name, phone, dob });
+    }), observer);
+  }
+
+  observeSettings(observer: ReadObserver<Workspace['settings']>) {
+    return this.observeDocument(this.ref('settings', 'shop'), ([row]) => row
+      ? dataOf(row, { shopName: row.get('shopName'), billTheme: row.get('billTheme') }) : null, observer);
+  }
+
+  observeServices(observer: ReadObserver<Workspace['services']>) {
+    return this.observeQuery('services', this.group('services'), rows => this.execute(async op => {
+      const entries = await this.catalogRows(rows.filter(row => row.get('priceType') === 'variable'), op);
+      return rows.map(row => {
+        const { name, price, priceType, allowQuantity, categoryId, versionId } = row.data();
+        const variants = entries.get(versionId)?.map(({ key, name, price }) => ({ id: key, name, price } as PriceVariant));
+        return dataOf(row, { id: row.id, name, price, priceType, allowQuantity, categoryId, variants });
+      });
+    }), observer);
+  }
+
+  observeCategories(observer: ReadObserver<Workspace['categories']>) {
+    return this.observeDocument(this.ref('categories', 'catalog'), ([row]) => row ? this.execute(async op => {
+      const entries = await this.catalogRows([row], op);
+      return dataOf(row, (entries.get(row.get('versionId')) ?? []).map(entry => ({ id: entry.key, name: entry.name })));
+    }) : null, observer);
+  }
+
+  private async catalogRows(rows: QueryDocumentSnapshot[], op: Operation) {
+    const versions = rows.map(row => row.get('versionId') as string);
+    const result = new Map<string, DocumentData[]>();
+    const fresh = await this.readEntries(versions.filter(id => !this.catalogCache.has(id)), op);
+    for (const id of versions) {
+      const items = this.catalogCache.get(id) ?? fresh.get(id) ?? [];
+      result.set(id, items);
+      if (this.catalogCache.size >= 100 && !this.catalogCache.has(id)) this.catalogCache.delete(this.catalogCache.keys().next().value!);
+      this.catalogCache.set(id, items);
+    }
+    return result;
+  }
+
   async detail(group: SaleGroup, row: RecordHeader<BillSummary | BookingSummary>): Promise<Bill | Booking> {
     const version = row.versionId!;
     let items = this.details.get(version);
     if (!items) {
       items = await this.execute(async op => {
-        const current = await getDocFromServer(this.ref(group, row.data.id));
+        const current = await this.readDocument(this.ref(group, row.data.id));
         op.check();
         if (!matches(current, row.version)) throw conflict();
         const data = await this.readEntries([version], op);
@@ -332,7 +523,7 @@ export class FirestoreV2Repository {
 
   async readOne<G extends Group>(group: G, key: string): Promise<WorkspaceRecord<G> | null> {
     return this.execute(async op => {
-      const snapshot = await getDocFromServer(this.ref(group, key));
+      const snapshot = await this.readDocument(this.ref(group, key));
       op.check();
       if (!snapshot.exists()) return null;
       const { shopName, billTheme, name, phone, dob, price, priceType, allowQuantity, categoryId, versionId } = snapshot.data();

@@ -11,12 +11,13 @@ interface RevenueCalendarProps {
   onBack: () => void;
   onSelectDate: (date: string) => void;
   businessZone?: boolean;
+  onMonthChange?: (month: string) => void;
 }
 
 const MONTH_NAMES = ["Tháng 1", "Tháng 2", "Tháng 3", "Tháng 4", "Tháng 5", "Tháng 6", "Tháng 7", "Tháng 8", "Tháng 9", "Tháng 10", "Tháng 11", "Tháng 12"];
 const DAY_NAMES = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
-const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSelectDate, businessZone = false }) => {
+const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSelectDate, businessZone = false, onMonthChange }) => {
   const today = businessZone ? new Date(businessDate(new Date().toISOString()) + 'T12:00:00') : new Date();
   const [currentDate, setCurrentDate] = useState(today);
 
@@ -74,11 +75,13 @@ const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSele
   }, [year, month, revenueByDay]);
 
   const handleMonthChange = (offset: number) => {
-    setCurrentDate(new Date(year, month + offset, 1));
+    handleSetDate(month + offset, year);
   };
   
   const handleSetDate = (newMonth: number, newYear: number) => {
-    setCurrentDate(new Date(newYear, newMonth, 1));
+    const selected = new Date(newYear, newMonth, 1);
+    setCurrentDate(selected);
+    onMonthChange?.(selected.getFullYear() + '-' + String(selected.getMonth() + 1).padStart(2, '0'));
   }
 
   const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;

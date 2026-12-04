@@ -1,6 +1,6 @@
 # Tiến độ triển khai Firebase
 
-Cập nhật ngày **04/12/2026** trên `develop`. Giai đoạn 1 đã được nghiệm thu, gồm Preview của `0cdd674`. Giai đoạn 2 Authentication trên Firebase DEV `nail--dev` **chưa hoàn thành nghiệm thu**. Người dùng xác nhận AUTH-10B PASS 7/7 và tạm hoãn các ca Authentication còn lại. **DB-01 đến DB-05 đã hoàn thành và được người dùng chấp nhận.** DB-06 chờ phê duyệt triển khai.
+Cập nhật ngày **04/12/2026** trên `develop`. Giai đoạn 1 đã được nghiệm thu, gồm Preview của `0cdd674`. Giai đoạn 2 Authentication trên Firebase DEV `nail--dev` **chưa hoàn thành nghiệm thu**. Người dùng xác nhận AUTH-10B PASS 7/7 và tạm hoãn các ca Authentication còn lại. **DB-01 đến DB-06 đã hoàn thành.** DB-06 được duyệt sau kiểm thử Emulator và đã đạt cổng nghiệm thu Firebase DEV. DB-07 chờ phê duyệt.
 
 ## Giai đoạn 1 · Kết quả đã xác nhận
 
@@ -206,3 +206,35 @@ Chạy Firebase Client SDK `13.4.0` với cache RAM, hai tài khoản thử mớ
 - Kiểm tra đóng giai đoạn đạt schema v2 **5/5**, schema nguyên mẫu **5/5**, Rules v1 **12/12**, Repository **10/10**, regression **10/10**, type-check app/Node, build PWA và `git diff --check`. Đối chiếu bản build mặc định xác nhận repository v2 không được đóng vào bundle. Cài sạch lockfile trong thư mục tạm với `npm ci --ignore-scripts` thành công. Audit đầy đủ và runtime đều báo 0 mục tại thời điểm kiểm tra.
 - Các giới hạn còn theo dõi gồm lượt đọc khi mở workspace lớn, chi phí ghi theo số dòng và công bố lại thứ tự danh mục, dọn phiên bản bỏ dở/chưa còn tham chiếu bằng thao tác có kiểm tra quyền, và reconnect nhiều thiết bị. Build còn cảnh báo Tailwind và kích thước bundle. Checklist Authentication vẫn được theo dõi riêng.
 - Đề xuất **DB-06 · Realtime Synchronization** trên Emulator sau phê duyệt. Dùng một listener theo phạm vi truy vấn và UID, phân trang server, đo reads/listener và kiểm tra đổi UID, reconnect, Strict Mode cùng hai thiết bị. [Roadmap Firestore](ROADMAP.md#3-firestore-và-đồng-bộ)
+
+## DB-06 · Đồng bộ realtime và phân trang trên Emulator
+
+- Chế độ `firestore-emulator` dùng chung listener cho cùng UID và phạm vi truy vấn. Repository ngắt ngay listener và xóa cache phiên khi đăng xuất hoặc đổi UID. Khi mất mạng, các màn hình giữ dữ liệu đã được server xác nhận trong RAM. Ghi vẫn cần server xác nhận và bản đang sửa giữ revision lúc mở để phát hiện chỉnh sửa đồng thời.
+- Danh sách hóa đơn và lịch hẹn dùng trang 20 dòng, sắp theo thời điểm và ID document. Trang đầu cập nhật realtime. Các trang đã mở được làm mới khi revision đổi và cursor chỉ tiếp tục trong cùng phạm vi và revision. Dashboard và lịch doanh thu đọc header trong khoảng ngày nghiệp vụ cần thiết. Nhắc hẹn chỉ theo dõi hai ngày nghiệp vụ bao phủ cửa sổ nhắc bù 24 giờ. Tìm theo chuỗi, gợi ý và lịch sử khách tải đủ header theo nhu cầu. JSON export vẫn đọc và đối chiếu đầy đủ cả sáu nhóm.
+- Kiểm thử Emulator bắt đầu từ checkout lồng `develop`, HEAD `f682348`. Local Storage là nguồn mặc định. Tại mốc kiểm thử Emulator, Firebase DEV vẫn dùng hành vi DB-05.
+
+### Số document trả về trên Emulator
+
+| Workspace giả, hóa đơn / lịch hẹn | Mở app DB-05 | Mở app DB-06 | Mở danh sách hóa đơn sau Dashboard, DB-05 → DB-06 | Một cập nhật từ thiết bị khác, DB-06 | Snapshot khi reconnect, DB-06 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Nhỏ, 30 / 5 | 38 | 16 | 0 → 21 | 1 | 24 |
+| Vừa, 300 / 30 | 333 | 16 | 0 → 21 | 1 | 24 |
+| Lớn, 1.800 / 180 | 1.983 | 16 | 0 → 21 | 1 | 24 |
+
+- Kịch bản cố định 13 hóa đơn thuộc cửa sổ Dashboard, 2 lịch trong cửa sổ nhắc và 1 document cài đặt. DB-05 đã tải toàn bộ header trước khi chuyển màn hình và cần tải lại workspace để thấy thay đổi từ thiết bị khác. DB-06 có 3 listener đang hoạt động trong kịch bản chuyển màn hình và reconnect, trang đầu nhận thêm 1 document để xác định còn trang, và cột cập nhật đếm document mới hoặc đổi trong snapshot.
+- Các số đo là document Emulator trả về cấp SDK, gồm toàn bộ snapshot trong cột reconnect. Hóa đơn thực tế phụ thuộc chi phí query, index, Security Rules và reconnect. Với cache RAM, Firebase có thể tính lại truy vấn khi listener kết nối lại. [Định giá Firestore](https://firebase.google.com/docs/firestore/pricing)
+
+### Giới hạn và nghiệm thu
+
+- Lượt tải đầu khi tìm theo chuỗi hoặc mở lịch sử khách tăng theo số header. Export đầy đủ tải cả chi tiết. Khi đã mở nhiều trang, revision toàn workspace có thể khiến danh sách đọc lại phần đang mở sau một thay đổi ở nhóm khác. Cập nhật liên tục có thể làm truy vấn lịch sử cần thử lại khi revision đổi trong lúc đọc.
+- Kiểm thử đạt schema v2 và Rules ghép **9/9**, schema nguyên mẫu **5/5**, Security Rules v1 **12/12**, Repository **10/10**, regression **10/10**, type-check ứng dụng và cấu hình Node, build PWA với 7 mục precache và `git diff --check`. Build vẫn báo cảnh báo Tailwind và kích thước bundle.
+- Chrome localhost kiểm tra hai phiên độc lập cùng UID, đổi sang UID khác, tạo/sửa/xóa từ thiết bị khác, mất mạng và reconnect, phân trang, tìm ngoài trang đầu, doanh thu tháng lịch sử, danh sách lọc theo ngày nghiệp vụ và giữ dữ liệu Local Storage.
+- Để nghiệm thu trên PowerShell, dùng JDK 21 và chạy `npm.cmd run emulators:v2`. Trong Terminal thứ hai, chạy `$env:VITE_DATA_SOURCE = 'firestore-emulator'` rồi `npm.cmd run dev -- --port 3002 --strictPort --bypass-lock`. Mở `http://localhost:3002` với hai phiên trình duyệt độc lập và tài khoản Emulator đã xác minh email.
+### Nghiệm thu Firebase DEV và đóng DB-06
+
+- Người dùng chấp nhận kết quả Emulator và duyệt nghiệm thu tiếp trên `nail--dev`. Chế độ localhost `firestore-dev` dùng chung đường đọc realtime với `firestore-emulator`. Firebase DEV `(default)` là Firestore Native Standard tại `asia-southeast1`. Rules ghép v1/v2 active vẫn là `7b4d8ec8-5616-4f2b-977b-0394275c32e1`, khớp từng nội dung sau chuẩn hóa xuống dòng với bản ghép từ repo. Hai composite index sẵn có đều `READY`. Các truy vấn mới đã chạy thành công với Rules và indexes hiện tại.
+- Hai phiên Chrome độc lập cùng UID thấy thao tác tạo, sửa và xóa trên DEV. Kiểm tra đạt phân trang theo thời điểm trùng nhau, tìm ngoài trang đầu, lịch sử khách theo ID, tổng doanh thu sau giảm giá, JSON export đầy đủ sáu nhóm, xung đột revision, giữ bản nhập offline và retry chỉ ghi một lần. Phiên đổi UID sau đăng xuất chỉ thấy workspace mới. Dữ liệu Local Storage mẫu giữ nguyên. Firestore đã được xác nhận rỗng trước khi tạo dữ liệu giả. Đã dọn các lượt chạy thử và đối chiếu riêng hai tài khoản thử cùng 88 document còn lại của lượt đạt. Sau khi dọn, hai tài khoản đã vắng mặt và database trở lại rỗng.
+- SDK trên DEV ghi nhận **5 document** khi mở Dashboard và **21 document** cho trang hóa đơn đầu tiên, với **3 listener** hoạt động. Truy vấn cursor trả **20 + 5 hóa đơn** với ID duy nhất. Đây là số document quan sát trên SDK. Chi phí Firebase còn phụ thuộc index, Rules, reconnect và truy vấn rỗng. [Định giá Firestore](https://firebase.google.com/docs/firestore/pricing)
+- **Mở lại PWA lúc offline trên Chrome:** với phiên đăng nhập được ghi nhớ và còn hợp lệ, sau khi đóng hoàn toàn tiến trình Chrome, Workbox mở được app shell từ precache. Firestore hết dữ liệu RAM và ứng dụng hiển thị yêu cầu kết nối để tải dữ liệu. Khi có mạng, ứng dụng tải lại dữ liệu đã xác nhận. Phiên đang chạy có thể xem kết quả đã tải trong RAM. App chưa có cache Firestore lâu bền hoặc hàng đợi ghi offline bền vững.
+- Kiểm tra đóng giai đoạn đạt regression **10/10**, Repository **10/10**, Security Rules v1 **12/12**, schema nguyên mẫu **5/5**, schema v2 và Rules ghép **9/9**, type-check app và Node, build PWA mặc định với **7 mục precache** và `git diff --check`. Bản build mặc định không đóng gói repository Firestore v2. Build vẫn báo cảnh báo Tailwind và kích thước bundle. Đã rà soát danh sách file và nội dung thay đổi để loại credential, file môi trường, backup và dữ liệu khách hàng khỏi commit.
+- Local Storage vẫn là nguồn mặc định. DB-07 theo [ROADMAP](ROADMAP.md#3-firestore-và-đồng-bộ) tập trung vào các vòng đời offline còn lại, gồm Safari/iOS PWA vào nền hoặc khởi động lại, hết hạn phiên và mất mạng giữa lúc ghi. IndexedDB và hàng đợi ghi bền vững cần quyết định riêng. DB-07 chờ phê duyệt.

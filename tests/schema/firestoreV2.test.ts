@@ -8,6 +8,7 @@ import { connectFirestoreEmulator, doc, getDocFromServer, initializeFirestore, m
   serverTimestamp, terminate, disableNetwork, enableNetwork, setLogLevel, writeBatch } from 'firebase/firestore';
 import { openV2Repository, type FirestoreV2Repository } from '../../lib/data/firestoreRepositoryV2.ts';
 import { customerRevenueKey, revenueByBusinessDay } from '../../lib/data/revenue.ts';
+import { dashboardRange, reminderRange } from '../../lib/data/salesRanges.ts';
 import { composeFirestoreV2 } from '../../scripts/composeFirestoreV2.ts';
 
 const projectId = 'demo-nail-orangeui';
@@ -217,4 +218,277 @@ test('v2 network retry, conversion retry, deletions and account change use confi
   await signInWithEmailAndPassword(auth, other.email, password);
   await assert.rejects(repo.workspace(), { code: 'session-ended' });
   await signOut(auth);
+});
+
+function deadline<T>(current: () => T | undefined, label: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const start = Date.now();
+    const tick = () => {
+      const data = current();
+      if (data !== undefined) resolve(data);
+      else if (Date.now() - start > 12_000) reject(new Error('Timed out waiting for ' + label));
+      else setTimeout(tick, 30);
+    };
+    tick();
+  });
+}
+
+const scope = { group: 'bills' } as const;
+
+async function peer(email: string) {
+  const device = client();
+  clients.push(device);
+  await signInWithEmailAndPassword(device.auth, email, password);
+  const repo = await openV2Repository(device.db, device.auth);
+  repositories.push(repo);
+  return { ...device, repo };
+}
+
+test('DB-06 shares watchers, handles reconnect and isolates account changes with concurrent writes', async () => {
+  const a = await fixture();
+  const b = await peer(a.email);
+  const stranger = await fixture();
+  const result: number[] = [];
+  let cached = false;
+  let removed = false;
+  let bTotal: number | undefined;
+  let strangerCount: number | undefined;
+  const errors: unknown[] = [];
+  const watcher = {
+    value: (page: { rows: { data: { total: number } }[] }, source: 'server' | 'cache') => {
+      if (source === 'cache') cached = true;
+      if (page.rows.length) result.push(page.rows[0].data.total);
+      else if (result.length) removed = true;
+    },
+    error: (error: unknown) => errors.push(error),
+  };
+  const stopFirst = a.repo.observeSales(scope, 20, watcher);
+  const shared = a.repo.observeSales(scope, 20, { ...watcher });
+  assert.equal(a.repo.readMetrics().listenersStarted, 1);
+  stopFirst();
+  shared();
+  const stop = a.repo.observeSales(scope, 20, { ...watcher });
+  assert.equal(a.repo.readMetrics().listenersStarted, 1, 'same effect pass must reuse the watch');
+  const stopPeer = b.repo.observeSales(scope, 20, {
+    value: page => { bTotal = page.rows[0]?.data.total ?? 0; }, error: error => errors.push(error),
+  });
+  const stopStranger = stranger.repo.observeSales(scope, 20, {
+    value: page => { strangerCount = page.rows.length; }, error: error => errors.push(error),
+  });
+  try {
+    await deadline(() => strangerCount, 'other UID initial snapshot');
+    await a.repo.saveSale('bills', 'sync-bill', sale(1), null, op());
+    await deadline(() => bTotal === sale(1).total ? bTotal : undefined, 'peer create');
+    await deadline(() => result.includes(sale(1).total) ? true : undefined, 'owner create confirmation');
+    const revision = (await b.repo.readOne('bills', 'sync-bill'))!.version;
+    const edits = await Promise.allSettled([
+      a.repo.saveSale('bills', 'sync-bill', sale(2), revision, op()),
+      b.repo.saveSale('bills', 'sync-bill', sale(3), revision, op()),
+    ]);
+    assert.equal(edits.filter(edit => edit.status === 'fulfilled').length, 1);
+    assert.equal(edits.find(edit => edit.status === 'rejected')?.reason.code, 'conflict');
+    const winner = (await b.repo.readOne('bills', 'sync-bill'))!;
+    assert.equal(winner.version.revision, revision.revision + 1);
+    await deadline(() => bTotal === winner.data.total ? bTotal : undefined, 'peer update');
+    await deadline(() => result.includes(winner.data.total) ? true : undefined, 'owner update');
+
+    await disableNetwork(a.db);
+    const retry = op();
+    try {
+      await deadline(() => cached ? true : undefined, 'cached status');
+      const original = result.at(-1);
+      await b.repo.remove('bills', 'sync-bill', winner.version);
+      assert.equal(result.at(-1), original);
+      assert.equal(removed, false);
+      await assert.rejects(a.repo.saveSale('bills', 'offline-bill', sale(2), null, retry), { code: 'unavailable' });
+    } finally { await enableNetwork(a.db); }
+    await deadline(() => removed ? true : undefined, 'server deletion after reconnect');
+    assert.equal(a.repo.readMetrics().listenersStarted, 1, 'reconnect should retain the same SDK listener');
+    await a.repo.saveSale('bills', 'offline-bill', sale(2), null, retry);
+    await a.repo.saveSale('bills', 'offline-bill', sale(2), null, retry);
+    assert.equal((await a.repo.readSales(scope)).rows.length, 1);
+    assert.equal(strangerCount, 0);
+    assert.deepEqual(errors, []);
+
+    // The old repository and cursor are retired on a direct account switch.
+    await signInWithEmailAndPassword(a.auth, stranger.email, password);
+    assert.equal(a.repo.readMetrics().activeListeners, 0);
+    await assert.rejects(a.repo.readSales(scope), { code: 'session-ended' });
+    const switched = await openV2Repository(a.db, a.auth);
+    repositories.push(switched);
+    assert.equal((await switched.readSales(scope)).rows.length, 0);
+    await signOut(a.auth);
+    await assert.rejects(switched.readSales(scope), { code: 'session-ended' });
+  } finally {
+    stop(); stopPeer(); stopStranger();
+  }
+  await Promise.resolve();
+  assert.equal(b.repo.readMetrics().activeListeners, 0);
+  assert.equal(stranger.repo.readMetrics().activeListeners, 0);
+});
+
+async function fixtureHeaders(uid: string, billCount: number, bookingCount: number, details = false) {
+  const env = await initializeTestEnvironment({ projectId, firestore: { host: '127.0.0.1', port: 8080 } });
+  try {
+    await env.withSecurityRulesDisabled(async context => {
+      const db = context.firestore();
+      const root = 'users/' + uid + '/schemaV2/main';
+      const tied = new Date('2026-12-01T17:00:00Z');
+      const earlier = new Date('2026-01-01T00:00:00Z');
+      const otherSide = new Date('2026-12-01T16:59:59Z');
+      const meta = { schemaVersion: 2, revision: 1, createOperationId: 'fixture', lastOperationId: 'fixture',
+        createdAtServer: tied, updatedAt: tied };
+      const writes: { path: string; value: object }[] = [
+        { path: root + '/internal/dataRevision', value: { revision: 1, updatedAt: tied } },
+        { path: root + '/settings/shop', value: { ...meta, shopName: 'Synthetic workspace', billTheme: 'gold' } },
+      ];
+      for (const [group, count] of [['bills', billCount], ['bookings', bookingCount]] as const) {
+        for (let index = 0; index < count; index++) {
+          const id = group + '-' + String(index).padStart(5, '0');
+          const date = group === 'bills' ? (index < 12 ? tied : index === 12 ? otherSide : earlier)
+            : index < 2 ? tied : earlier;
+          writes.push({ path: root + '/' + group + '/' + id, value: {
+            ...meta, customerName: index === count - 1 ? 'Archived MATCH' : 'Synthetic', date, total: 70001,
+            versionId: id, ...(group === 'bookings' ? { bookingCreatedAt: tied } : {}),
+          } });
+          if (details) {
+            const line = items(1)[0];
+            writes.push({ path: root + '/versions/' + id, value: {
+              group, target: id, expected: 1, count: 1, last: line.id, subtotal: line.price, state: 'sealed', updatedAt: tied,
+              base: '', mode: '', subject: '',
+            } });
+            writes.push({ path: root + '/entries/' + id + ':' + line.id, value: {
+              version: id, key: line.id, position: 0, serviceId: line.serviceId, name: line.name, price: line.price, quantity: line.quantity,
+            } });
+          }
+        }
+      }
+      for (let index = 0; index < writes.length; index += 200) {
+        const batch = db.batch();
+        for (const item of writes.slice(index, index + 200)) batch.set(db.doc(item.path), item.value);
+        await batch.commit();
+      }
+    });
+  } finally { await env.cleanup(); }
+}
+
+test('DB-06 cursor ties, day bounds, historical search and untruncated export', async () => {
+  const { uid, repo } = await fixture();
+  await fixtureHeaders(uid, 205, 9, true);
+  const today = { group: 'bills', dates: { from: '2026-12-02', through: '2026-12-02' } } as const;
+  const firstPage = await repo.readSales(today, 5);
+  const secondPage = await repo.readSales(today, 5, firstPage.next!);
+  const thirdPage = await repo.readSales(today, 5, secondPage.next!);
+  const rows = [...firstPage.rows, ...secondPage.rows, ...thirdPage.rows];
+  assert.equal(rows.length, 12);
+  assert.equal(new Set(rows.map(row => row.data.id)).size, rows.length);
+  assert.deepEqual(rows.map(row => row.data.id), Array.from({ length: 12 }, (_, i) => 'bills-' + String(11 - i).padStart(5, '0')));
+  assert.equal(thirdPage.next, null);
+  assert.equal(revenueByBusinessDay(rows.map(row => row.data)).get('2026-12-02'), 70001 * 12);
+  await assert.rejects(repo.readSales(scope, 5, firstPage.next!), { code: 'invalid-data' });
+
+  const history = await repo.salesHistory(scope, 1);
+  assert.equal(history.rows.length, 205);
+  assert.equal(history.rows.filter(row => row.data.customerName.includes('MATCH')).length, 1);
+  assert.strictEqual(await repo.salesHistory(scope, 1), history, 'unchanged historical scan is shared');
+  const exported = await repo.exportSnapshot();
+  assert.equal(exported.bills.length, 205);
+  assert.equal(exported.bookings.length, 9);
+  assert.ok(exported.bills.every(bill => bill.items.length === 1));
+
+  const deleted = rows[6];
+  await repo.remove('bills', deleted.data.id, deleted.version);
+  await assert.rejects(repo.readSales(today, 5, firstPage.next!), { code: 'conflict' });
+  const refreshed = await repo.readSales(today);
+  assert.equal(refreshed.rows.length, 11);
+  assert.ok(!refreshed.rows.some(row => row.data.id === deleted.data.id));
+});
+
+test('DB-06 measures small, medium and large header deliveries and listener lifetime', async () => {
+  for (const [billCount, bookingCount] of [[30, 5], [300, 30], [1800, 180]]) {
+    const { uid, repo, db, email } = await fixture();
+    await fixtureHeaders(uid, billCount, bookingCount);
+    // DB-05 uses exactly this same full workspace entry point.
+    await repo.workspace('services');
+    const before = repo.readMetrics();
+    assert.equal(before.documents, billCount + bookingCount + 3);
+
+    const remote = await peer(email);
+    const counts: { settings?: number; due?: number; report?: number; list?: number } = {};
+    const updates: number[] = [];
+    let disconnected = false;
+    let connection = false;
+    const errors: unknown[] = [];
+    const observer = { error: (error: unknown) => errors.push(error) };
+    const stopSettings = repo.observeSettings({ ...observer, value: row => { counts.settings = Number(Boolean(row)); } });
+    const stopDue = repo.observeSales({ group: 'bookings', dates: reminderRange('2026-12-02') },
+      undefined, { ...observer, value: page => { counts.due = page.rows.length; } });
+    const stopReport = repo.observeSales({ group: 'bills', dates: dashboardRange('2026-12-04') },
+      undefined, { ...observer, value: page => { counts.report = page.rows.length; } });
+    const startup = await deadline(() => Object.keys(counts).length === 3 ? repo.readMetrics() : undefined, 'startup metrics');
+    assert.equal(startup.snapshotDocuments, 16);
+    assert.equal(startup.activeListeners, 3);
+    stopReport();
+    const unwatch = repo.observeSales(scope, 20, {
+      ...observer,
+      value: (page, source) => {
+        if (source === 'cache') disconnected = true;
+        else if (disconnected) connection = true;
+        counts.list = page.rows.length;
+        updates.push(page.rows[0]?.data.total ?? 0);
+      },
+    });
+    const navigation = await deadline(() => counts.list === 20 ? repo.readMetrics() : undefined, 'first list page');
+    assert.equal(navigation.snapshotDocuments - startup.snapshotDocuments, 21);
+    const recent = (await remote.repo.readOne('bills', 'bills-00011'))!;
+    await remote.repo.saveSale('bills', recent.data.id, { ...sale(1), date: recent.data.date }, recent.version, op());
+    const update = await deadline(() => updates.includes(sale(1).total) ? repo.readMetrics() : undefined, 'incremental update');
+    assert.equal(update.changedDocuments - navigation.changedDocuments, 1);
+    await disableNetwork(db);
+    await deadline(() => disconnected ? true : undefined, 'temporary disconnect');
+    await enableNetwork(db);
+    const reconnect = await deadline(() => connection ? repo.readMetrics() : undefined, 'reconnect');
+    assert.equal(reconnect.listenersStarted, navigation.listenersStarted);
+    assert.deepEqual(errors, []);
+    console.log('DB06_SIZE', JSON.stringify({
+      bills: billCount, bookings: bookingCount, beforeOpen: before.documents,
+      afterOpen: startup.snapshotDocuments, navigation: navigation.snapshotDocuments - startup.snapshotDocuments,
+      update: update.changedDocuments - navigation.changedDocuments,
+      reconnectSnapshot: reconnect.snapshotDocuments - update.snapshotDocuments, active: reconnect.activeListeners,
+    }));
+    unwatch(); stopSettings(); stopDue();
+    await Promise.resolve();
+    assert.equal(repo.readMetrics().activeListeners, 0);
+  }
+});
+
+test('DB-06 syncs active catalog, settings and customer scopes across devices', async () => {
+  const owner = await fixture();
+  const viewer = await peer(owner.email);
+  const errors: unknown[] = [];
+  let shop: string | undefined;
+  let customers: string[] | undefined;
+  let variants: number | undefined;
+  let order: string[] | undefined;
+  const error = (reason: unknown) => errors.push(reason);
+  const stop = [
+    viewer.repo.observeSettings({ error, value: row => { shop = row?.data.shopName ?? ''; } }),
+    viewer.repo.observeCustomers({ error, value: rows => { customers = rows.map(row => row.data.id); } }),
+    viewer.repo.observeServices({ error, value: rows => { variants = rows[0]?.data.variants?.length ?? 0; } }),
+    viewer.repo.observeCategories({ error, value: row => { order = row?.data.map(category => category.id) ?? []; } }),
+  ];
+  try {
+    await deadline(() => shop !== undefined && customers && order && variants !== undefined ? true : undefined, 'catalog initial state');
+    await owner.repo.saveSettings({ shopName: 'Updated shop', billTheme: 'gold' }, null, op());
+    await owner.repo.saveCustomer('remote-customer', { name: 'Synthetic remote' }, null, op());
+    const category = { id: 'remote-category', name: 'Remote category' };
+    await owner.repo.saveCategories([category], null, 'add', category.id, op());
+    await owner.repo.saveService('remote-service', { name: 'Synthetic service', price: 0, priceType: 'variable',
+      categoryId: category.id, variants: [{ id: 'remote-variant', name: 'Synthetic variant', price: 10000 }] }, null, op());
+    await deadline(() => shop === 'Updated shop' && customers?.includes('remote-customer') && order?.[0] === category.id
+      && variants === 1 ? true : undefined, 'remote scoped changes');
+    assert.deepEqual(errors, []);
+  } finally { stop.forEach(unsubscribe => unsubscribe()); }
+  await Promise.resolve();
+  assert.equal(viewer.repo.readMetrics().activeListeners, 0);
 });
