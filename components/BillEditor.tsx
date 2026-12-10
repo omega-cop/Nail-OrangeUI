@@ -5,6 +5,7 @@ import { TrashIcon, ChevronDownIcon, ChevronUpIcon, CakeIcon } from './icons';
 import { getTodayDateString, formatCurrency, getCurrentTimeString } from '../utils/dateUtils';
 import { businessDate, businessDateBounds, businessTime } from '../lib/data/businessDates';
 import { observedVersion, withObservedVersion } from '../lib/data/observedVersion';
+import { useSessionDraft } from '../hooks/useSessionDraft';
 
 interface BillEditorProps {
   bill: Bill | null;
@@ -38,8 +39,11 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
 
   // Collapsible State
   const [isCustomerInfoOpen, setIsCustomerInfoOpen] = useState(true);
+  const [dirty, setDirty] = useState(false);
+  useSessionDraft(dirty);
 
   useEffect(() => {
+    setDirty(false);
     unitPrices.current.clear();
     if (bill) {
       setCustomerName(bill.customerName);
@@ -129,6 +133,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
   };
 
   const handleSuggestionClick = (name: string, id?: string) => {
+    setDirty(true);
     setCustomerName(name);
     setCustomerId(id);
     setSuggestions([]);
@@ -215,10 +220,12 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
   }
 
   const addItem = () => {
+    setDirty(true);
     setItems([...items, { id: linkCustomers ? crypto.randomUUID() : `temp-${Date.now()}`, serviceId: '', name: '', price: 0, quantity: 1 }]);
   };
 
   const removeItem = (index: number) => {
+    setDirty(true);
     const newItems = items.filter((_, i) => i !== index);
     setItems(newItems);
   };
@@ -352,270 +359,220 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
       );
   }, [categories, sortedServices]);
 
-  const inputBaseClasses = "w-full px-4 py-3 border-none rounded-2xl transition-all duration-200 outline-none text-text-main placeholder:text-gray-400 bg-gray-50 focus:bg-white focus:ring-2 focus:ring-primary/20 shadow-sm";
+  const inputBaseClasses = "mt-1 min-h-11 w-full min-w-0 max-w-full rounded-lg field-edge bg-background px-3 py-2.5 text-base text-text-main placeholder:text-muted-strong focus:bg-surface";
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const updateKeyboard = () => {
+      setKeyboardOpen(viewport.scale === 1 && document.documentElement.clientHeight - viewport.height > 120);
+    };
+    updateKeyboard();
+    viewport.addEventListener('resize', updateKeyboard);
+    return () => viewport.removeEventListener('resize', updateKeyboard);
+  }, []);
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-2xl mx-auto bg-white p-6 sm:p-8 rounded-3xl shadow-card space-y-6">
-      <h2 className="text-2xl font-bold text-center text-text-main">
-          {isBooking 
-            ? (bill ? 'Chỉnh Sửa Lịch Hẹn' : 'Tạo Lịch Hẹn Mới') 
-            : (bill ? 'Chỉnh Sửa Hóa Đơn' : 'Tạo Hóa Đơn Mới')
-          }
+    <form onSubmit={handleSubmit} onChangeCapture={() => setDirty(true)} className="invoice-editor"
+      data-keyboard-open={keyboardOpen ? 'true' : undefined}>
+      <h2 className="mb-5 text-2xl font-bold tracking-tight sm:mb-7 sm:text-4xl">
+        {isBooking ? (bill ? 'Chỉnh sửa lịch hẹn' : 'Tạo lịch hẹn') : (bill ? 'Chỉnh sửa hóa đơn' : 'Tạo hóa đơn')}
       </h2>
-      
-      {/* Customer Info Section - Collapsible */}
-      <div className="border border-gray-100 rounded-2xl overflow-hidden shadow-sm">
-          <button 
-            type="button"
-            onClick={() => setIsCustomerInfoOpen(!isCustomerInfoOpen)}
-            className="w-full flex justify-between items-center p-4 bg-gray-50 hover:bg-gray-100 transition-colors"
-          >
-              <span className="font-bold text-text-main">Thông Tin Khách Hàng</span>
-              {isCustomerInfoOpen ? <ChevronUpIcon className="w-5 h-5 text-gray-500"/> : <ChevronDownIcon className="w-5 h-5 text-gray-500"/>}
-          </button>
-          
-          {isCustomerInfoOpen && (
-            <div className="p-4 space-y-4 bg-white">
-                <div className="relative" onBlur={handleBlur}>
-                <label htmlFor="customerName" className="block text-sm font-medium text-text-main mb-1 pl-1">Tên Khách Hàng</label>
-                <input
-                    id="customerName"
-                    type="text"
-                    value={customerName}
-                    onChange={handleCustomerNameChange}
-                    onFocus={() => updateSuggestions(customerName)}
-                    autoComplete="off"
-                    required
-                    className={inputBaseClasses}
-                    placeholder="ví dụ: Nguyễn Thị A"
-                />
-                
-                {birthdayAlert && (
-                  <div className="mt-2 flex items-center gap-2 text-orange-500 bg-orange-50 px-3 py-2 rounded-xl text-sm font-medium animate-in fade-in slide-in-from-top-1 border border-orange-100">
-                      <CakeIcon className="w-5 h-5 shrink-0" />
-                      <span>{birthdayAlert}</span>
-                  </div>
-                )}
+      <div className="invoice-layout">
+        <div className="min-w-0 space-y-4">
+        <section aria-label="Thông tin khách hàng" className="rounded-2xl border border-border bg-surface px-4 sm:px-5">
+            <button
+              type="button"
+              onClick={() => setIsCustomerInfoOpen(!isCustomerInfoOpen)}
+              aria-expanded={isCustomerInfoOpen}
+              className="min-h-14 w-full flex justify-between items-center gap-2 rounded-lg text-left hover:text-primary transition-colors"
+            >
+                <span className="font-bold text-text-main">Thông tin khách hàng</span>
+                {isCustomerInfoOpen ? <ChevronUpIcon className="w-5 h-5 text-muted-strong"/> : <ChevronDownIcon className="w-5 h-5 text-muted-strong"/>}
+            </button>
 
-                {isSuggestionsVisible && suggestions.length > 0 && (
-                    <ul className="absolute z-20 w-full bg-white border border-gray-100 rounded-2xl shadow-lg max-h-48 overflow-y-auto mt-2 p-1">
-                    {suggestions.map(({ name, id, hint }, index) => (
-                        <li
-                        key={id || index}
-                        >
-                        <button type="button" onMouseDown={event => event.preventDefault()}
-                          onClick={() => handleSuggestionClick(name, id)}
-                          className="w-full text-left px-4 py-2 hover:bg-pink-50 rounded-xl text-sm">
-                          {name}{hint && <span className="ml-2 text-xs text-text-light">{hint}</span>}
-                        </button>
-                        </li>
-                    ))}
-                    </ul>
-                )}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                    <label htmlFor="date" className="block text-sm font-medium text-text-main mb-1 pl-1">Ngày</label>
-                    <input
-                        id="date"
-                        type="date"
-                        value={date}
-                        onChange={(e) => setDate(e.target.value)}
-                        onClick={(e) => (e.currentTarget as any).showPicker?.()}
-                        required
-                        min={isBooking ? (linkCustomers ? businessDate(new Date().toISOString()) : getTodayDateString()) : undefined}
-                        className={`${inputBaseClasses} [color-scheme:light] cursor-pointer`}
-                    />
-                    </div>
-                    <div>
-                    <label htmlFor="time" className="block text-sm font-medium text-text-main mb-1 pl-1">Giờ</label>
-                    <input
-                        id="time"
-                        type="time"
-                        value={time}
-                        onChange={(e) => setTime(e.target.value)}
-                        onClick={(e) => (e.currentTarget as any).showPicker?.()}
-                        required
-                        className={`${inputBaseClasses} [color-scheme:light] cursor-pointer`}
-                    />
-                    </div>
-                </div>
-                <div>
-                    <label htmlFor="note" className="block text-sm font-medium text-text-main mb-1 pl-1">Ghi chú</label>
-                    <textarea
-                        id="note"
-                        value={note}
-                        onChange={(e) => setNote(e.target.value)}
-                        className={`${inputBaseClasses} min-h-[80px] resize-y`}
-                        placeholder="Ghi chú thêm về khách hàng hoặc dịch vụ..."
-                    />
-                </div>
-            </div>
-          )}
-          {!isCustomerInfoOpen && customerName && (
-              <div className="px-4 py-3 bg-white text-sm text-gray-500 border-t border-gray-100 flex justify-between items-center">
-                  <span className="font-semibold text-text-main">{customerName}</span>
-                  <span className="bg-gray-100 px-2 py-1 rounded-lg text-xs">{date} - {time}</span>
-              </div>
-          )}
-      </div>
-
-      <div className="space-y-4">
-        <h3 className="text-lg font-bold text-text-main border-b border-gray-100 pb-2">Dịch Vụ</h3>
-        {items.map((item, index) => {
-            const serviceDef = services.find(s => s.id === item.serviceId);
-            const allowQuantity = serviceDef?.allowQuantity;
-            const isVariablePrice = serviceDef?.priceType === 'variable' && serviceDef.variants && serviceDef.variants.length > 0;
-
-            return (
-              <div key={item.id} className="bg-gray-50 p-4 rounded-2xl border border-transparent hover:border-pink-100 transition-colors">
-                {/* Mobile Layout: Grid/Stack */}
-                <div className="grid grid-cols-1 gap-3 sm:hidden">
-                    {/* Row 1: Service Selection */}
-                    <select
-                      value={item.serviceId}
-                      onChange={(e) => handleItemChange(index, e.target.value)}
+            {isCustomerInfoOpen && (
+              <div className="space-y-4 pb-4">
+                  <div className="relative" onBlur={handleBlur}>
+                  <label htmlFor="customerName" className="block text-sm font-medium text-text-main mb-1 pl-1">Tên Khách Hàng</label>
+                  <input
+                      id="customerName"
+                      type="text"
+                      value={customerName}
+                      onChange={handleCustomerNameChange}
+                      onFocus={() => updateSuggestions(customerName)}
+                      autoComplete="off"
                       required
-                      className="w-full px-4 py-3 border-none rounded-xl bg-white text-text-main shadow-sm outline-none focus:ring-2 focus:ring-primary/20"
-                    >
-                      {serviceOptions}
-                    </select>
-                    
-                    {/* Row 2: Variant Selection (if applicable) */}
-                    {isVariablePrice && (
-                        <select 
-                            value={item.variantName || ''} 
-                            onChange={(e) => handleVariantChange(index, e.target.value)}
-                            className="w-full px-4 py-3 border-none rounded-xl bg-white text-text-main text-sm shadow-sm"
-                        >
-                            {serviceDef?.variants?.map(v => (
-                                <option key={v.id} value={v.name}>{v.name} ({formatCurrency(v.price)})</option>
-                            ))}
-                        </select>
-                    )}
+                      className={inputBaseClasses}
+                      placeholder="ví dụ: Nguyễn Thị A"
+                  />
 
-                    {/* Row 3: Controls */}
-                    <div className="flex items-center gap-3">
-                        {allowQuantity && (
-                            <div className="flex items-center w-24 shrink-0 bg-white rounded-xl shadow-sm px-2">
-                                <span className="text-xs text-gray-400 mr-1">SL:</span>
-                                <input
-                                    type="number"
-                                    min="1"
-                                    value={item.quantity === 0 ? '' : item.quantity}
-                                    onChange={(e) => handleQuantityChange(index, e.target.value)}
-                                    onBlur={() => handleQuantityBlur(index)}
-                                    className="w-full py-2 border-none bg-transparent text-center text-text-main outline-none"
-                                />
-                            </div>
-                        )}
-                        <div className="flex-grow px-4 py-3 border-none rounded-xl bg-white text-right text-text-main font-bold shadow-sm">
-                            {formatCurrency(item.price)}
-                        </div>
-                        <button type="button" onClick={() => removeItem(index)} className="p-3 bg-white text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl shadow-sm transition-colors shrink-0">
-                          <TrashIcon className="w-5 h-5" />
-                        </button>
+                  {birthdayAlert && (
+                    <div className="mt-2 flex items-center gap-2 text-warning bg-warning-surface px-3 py-2 rounded-xl text-sm font-medium animate-in fade-in slide-in-from-top-1 border border-warning/25">
+                        <CakeIcon className="w-5 h-5 shrink-0" />
+                        <span>{birthdayAlert}</span>
                     </div>
-                </div>
+                  )}
 
-                {/* Desktop Layout: Row */}
-                <div className="hidden sm:flex sm:flex-wrap sm:items-center sm:gap-3">
-                    <div className="flex-grow min-w-[180px] flex flex-col gap-2">
-                        <select
-                        value={item.serviceId}
-                        onChange={(e) => handleItemChange(index, e.target.value)}
-                        required
-                        className="w-full px-4 py-2.5 border-none rounded-xl bg-white text-text-main shadow-sm outline-none focus:ring-2 focus:ring-primary/20"
-                        >
-                        {serviceOptions}
-                        </select>
-                        {isVariablePrice && (
-                            <select 
-                                value={item.variantName || ''} 
-                                onChange={(e) => handleVariantChange(index, e.target.value)}
-                                className="w-full px-3 py-1.5 border-none rounded-lg bg-white/50 text-text-main text-xs"
-                            >
-                                {serviceDef?.variants?.map(v => (
-                                    <option key={v.id} value={v.name}>{v.name}</option>
-                                ))}
-                            </select>
-                        )}
-                    </div>
-                    
-                    {allowQuantity && (
-                         <div className="flex items-center w-20 shrink-0 bg-white rounded-xl shadow-sm px-2 h-[42px]">
-                            <span className="text-xs text-gray-400 mr-1">SL:</span>
-                            <input
-                                type="number"
-                                min="1"
-                                value={item.quantity === 0 ? '' : item.quantity}
-                                onChange={(e) => handleQuantityChange(index, e.target.value)}
-                                onBlur={() => handleQuantityBlur(index)}
-                                className="w-full py-1 border-none bg-transparent text-center text-text-main outline-none"
-                            />
-                        </div>
-                    )}
-
-                    <div className="w-32 px-4 py-2.5 border-none rounded-xl bg-white text-right text-text-main font-bold shadow-sm h-[42px] flex items-center justify-end">
-                      {formatCurrency(item.price)}
-                    </div>
-                    <button type="button" onClick={() => removeItem(index)} className="p-2.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors bg-white shadow-sm h-[42px]">
-                      <TrashIcon className="w-5 h-5" />
-                    </button>
-                </div>
+                  {isSuggestionsVisible && suggestions.length > 0 && (
+                      <ul className="absolute z-20 w-full bg-surface border border-border rounded-2xl shadow-lg max-h-48 overflow-y-auto mt-2 p-1">
+                      {suggestions.map(({ name, id, hint }, index) => (
+                          <li
+                          key={id || index}
+                          >
+                          <button type="button" onMouseDown={event => event.preventDefault()}
+                            onClick={() => handleSuggestionClick(name, id)}
+                            className="w-full text-left px-4 py-2 hover:bg-primary-light rounded-xl text-sm">
+                            {name}{hint && <span className="ml-2 text-xs text-muted-strong">{hint}</span>}
+                          </button>
+                          </li>
+                      ))}
+                      </ul>
+                  )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 [&>div]:min-w-0">
+                      <div>
+                      <label htmlFor="date" className="block text-sm font-medium text-text-main mb-1 pl-1">Ngày</label>
+                      <input
+                          id="date"
+                          type="date"
+                          value={date}
+                          onChange={(e) => setDate(e.target.value)}
+                          onClick={(e) => (e.currentTarget as any).showPicker?.()}
+                          required
+                          min={isBooking ? (linkCustomers ? businessDate(new Date().toISOString()) : getTodayDateString()) : undefined}
+                          className={`${inputBaseClasses} [color-scheme:light] cursor-pointer`}
+                      />
+                      </div>
+                      <div>
+                      <label htmlFor="time" className="block text-sm font-medium text-text-main mb-1 pl-1">Giờ</label>
+                      <input
+                          id="time"
+                          type="time"
+                          value={time}
+                          onChange={(e) => setTime(e.target.value)}
+                          onClick={(e) => (e.currentTarget as any).showPicker?.()}
+                          required
+                          className={`${inputBaseClasses} [color-scheme:light] cursor-pointer`}
+                      />
+                      </div>
+                  </div>
+                  <div>
+                      <label htmlFor="note" className="block text-sm font-medium text-text-main mb-1 pl-1">Ghi chú</label>
+                      <textarea
+                          id="note"
+                          value={note}
+                          onChange={(e) => setNote(e.target.value)}
+                          className={`${inputBaseClasses} min-h-[80px] resize-y`}
+                          placeholder="Ghi chú thêm về khách hàng hoặc dịch vụ..."
+                      />
+                  </div>
               </div>
-            );
-        })}
-        <button type="button" onClick={addItem} className="w-full mt-2 px-4 py-3 text-primary border-2 border-dashed border-primary/30 rounded-2xl hover:bg-pink-50 hover:border-primary transition-colors font-semibold flex items-center justify-center gap-2">
-          <span className="text-xl">+</span> Thêm Dịch Vụ
-        </button>
-      </div>
+            )}
+            {!isCustomerInfoOpen && customerName && (
+                <div className="flex flex-wrap justify-between items-center gap-2 border-t border-divider py-3 text-sm text-muted-strong">
+                    <span className="font-semibold text-text-main">{customerName}</span>
+                    <span className="bg-secondary px-2 py-1 rounded-lg text-xs">{date} - {time}</span>
+                </div>
+            )}
+        </section>
+        <section aria-labelledby="invoice-services" className="rounded-2xl border border-border bg-surface px-4 py-4 sm:px-5">
+          <h3 id="invoice-services" className="text-lg font-bold">Dịch vụ</h3>
+          <div className="mt-2 divide-y divide-divider">
+            {items.map((item, index) => {
+              const serviceDef = services.find(service => service.id === item.serviceId);
+              const hasVariants = serviceDef?.priceType === 'variable' && Boolean(serviceDef.variants?.length);
 
-      {/* Discount Section */}
-      <div className="pt-6 border-t border-gray-100">
-          <div className="flex flex-col sm:flex-row justify-end items-end sm:items-center gap-3 mb-3">
-            <label className="text-sm font-medium text-text-main">Giảm giá:</label>
-            <div className="flex rounded-xl shadow-sm w-full sm:w-auto overflow-hidden border border-gray-200">
-                <input
-                    type="number"
-                    min="0"
-                    value={discountValue}
-                    onChange={(e) => setDiscountValue(Math.max(0, parseFloat(e.target.value) || 0))}
-                    className="flex-grow sm:flex-grow-0 w-full sm:w-28 px-4 py-2 border-none focus:ring-0 outline-none text-right bg-white text-text-main font-semibold"
-                />
-                <select
-                    value={discountType}
-                    onChange={(e) => setDiscountType(e.target.value as 'percent' | 'amount')}
-                    className="px-3 py-2 border-l border-gray-200 bg-gray-50 focus:ring-0 outline-none text-sm font-medium"
-                >
-                    <option value="amount">VNĐ</option>
-                    <option value="percent">%</option>
-                </select>
+              return (
+                <div key={item.id} className="flex flex-wrap items-end gap-x-3 gap-y-2 py-3">
+                  <div className="min-w-0 basis-full sm:basis-[12rem] sm:flex-1 space-y-2">
+                    <div>
+                      <label htmlFor={`invoice-service-${index}`} className="block text-sm font-semibold text-muted-strong">
+                        Dịch vụ {index + 1}
+                      </label>
+                      <select id={`invoice-service-${index}`} value={item.serviceId} onChange={event => handleItemChange(index, event.target.value)}
+                        required className={inputBaseClasses}>
+                        {serviceOptions}
+                      </select>
+                    </div>
+                    {hasVariants && (
+                      <div>
+                        <label htmlFor={`invoice-variant-${index}`} className="block text-sm font-semibold text-muted-strong">Biến thể</label>
+                        <select id={`invoice-variant-${index}`} value={item.variantName || ''} onChange={event => handleVariantChange(index, event.target.value)}
+                          className={inputBaseClasses}>
+                          {serviceDef?.variants?.map(variant => (
+                            <option key={variant.id} value={variant.name}>{variant.name} ({formatCurrency(variant.price)})</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                  {serviceDef?.allowQuantity && (
+                    <label className="block w-24 text-sm font-semibold text-muted-strong">
+                      Số lượng
+                      <input type="number" min="1" value={item.quantity === 0 ? '' : item.quantity}
+                        onChange={event => handleQuantityChange(index, event.target.value)} onBlur={() => handleQuantityBlur(index)}
+                        className={inputBaseClasses} />
+                    </label>
+                  )}
+                  <dl className="ml-auto min-w-0 pb-1 text-right">
+                    <dt className="text-xs text-muted-strong">Thành tiền</dt>
+                    <dd className="font-bold tabular-nums [overflow-wrap:anywhere]">{formatCurrency(item.price)}</dd>
+                  </dl>
+                  <button type="button" onClick={() => removeItem(index)} aria-label={`Xóa dịch vụ ${index + 1}`}
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-muted-strong hover:bg-error-surface hover:text-error">
+                    <TrashIcon className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <button type="button" onClick={addItem} className="mt-2 min-h-11 w-full rounded-xl border border-control px-4 py-2 text-sm font-bold text-primary hover:bg-selected">
+            <span aria-hidden="true" className="mr-1 text-lg">+</span> Thêm dịch vụ
+          </button>
+        </section>
+        </div>
+        <aside className="invoice-summary" aria-label="Tổng tiền và lưu">
+          <section className="rounded-2xl border border-border bg-surface px-4 py-4 sm:px-5 lg:rounded-none lg:border-0 lg:bg-transparent">
+            <h3 className="text-lg font-bold">Thanh toán</h3>
+            <label htmlFor="invoice-discount" className="mt-3 block text-sm font-semibold">Giảm giá</label>
+            <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] rounded-lg field-edge bg-background">
+              <input id="invoice-discount" type="number" min="0" value={discountValue}
+                onChange={event => setDiscountValue(Math.max(0, parseFloat(event.target.value) || 0))}
+                className="min-h-11 w-full bg-transparent px-3 text-base" />
+              <select aria-label="Đơn vị giảm giá" value={discountType}
+                onChange={event => setDiscountType(event.target.value as 'percent' | 'amount')}
+                className="min-h-11 border-l border-control bg-transparent px-3 text-base">
+                <option value="amount">VNĐ</option>
+                <option value="percent">%</option>
+              </select>
+            </div>
+            <dl className="mt-4 space-y-2 border-t border-divider pt-3 text-sm">
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted-strong">Tạm tính</dt><dd className="font-semibold tabular-nums">{formatCurrency(calculateSubtotal())}</dd>
+              </div>
+              {discountValue > 0 && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-strong">Giảm giá</dt><dd className="font-semibold tabular-nums text-error">− {formatCurrency(calculateDiscountAmount())}</dd>
+                </div>
+              )}
+            </dl>
+          </section>
+          <div className="invoice-actions" aria-label="Thao tác lưu">
+            <div className="invoice-action-content">
+              <dl className="min-w-0">
+                <dt className="text-xs font-semibold text-muted-strong">Tổng cộng</dt>
+                <dd className="text-xl font-bold text-primary tabular-nums [overflow-wrap:anywhere] lg:text-2xl">{formatCurrency(calculateTotal())}</dd>
+              </dl>
+              <div className="invoice-action-buttons">
+                <button type="button" onClick={onCancel} className="min-h-11 rounded-xl bg-secondary px-3 text-sm font-semibold hover:bg-secondary-hover">Hủy</button>
+                <button type="submit" disabled={saving} className="min-h-11 rounded-xl bg-primary px-3 text-sm font-bold text-on-primary hover:bg-primary-hover disabled:opacity-60">
+                  {saving ? 'Đang lưu…' : isBooking ? 'Lưu lịch hẹn' : 'Lưu hóa đơn'}
+                </button>
+              </div>
             </div>
           </div>
-          
-          <div className="flex justify-end items-center gap-4 text-sm text-gray-500">
-             <span>Tạm tính: {formatCurrency(calculateSubtotal())}</span>
-             {discountValue > 0 && (
-                 <span className="text-red-500 font-medium">
-                     - {formatCurrency(calculateDiscountAmount())}
-                 </span>
-             )}
-          </div>
-          
-          <div className="flex justify-end mt-4">
-              <div className="bg-pink-50 px-6 py-4 rounded-2xl text-right">
-                  <span className="block text-xs text-primary font-bold uppercase tracking-wider mb-1">Tổng cộng</span>
-                  <span className="text-3xl font-bold text-primary">{formatCurrency(calculateTotal())}</span>
-              </div>
-          </div>
-      </div>
-
-      <div className="flex justify-end space-x-3 sm:space-x-4 pt-4">
-        <button type="button" onClick={onCancel} className="flex-1 sm:flex-none px-6 py-3 bg-gray-100 text-text-main rounded-2xl hover:bg-gray-200 transition-colors font-bold">Hủy</button>
-        <button type="submit" disabled={saving} className="flex-1 sm:flex-none px-8 py-3 bg-primary text-white rounded-2xl hover:bg-primary-hover transition-colors shadow-lg shadow-primary/30 font-bold disabled:opacity-60">
-            {isBooking ? 'Lưu Lịch Hẹn' : 'Lưu Hóa Đơn'}
-        </button>
+        </aside>
       </div>
     </form>
   );

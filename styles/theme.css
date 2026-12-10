@@ -1,0 +1,76 @@
+:root {
+    /* RGB channels let Tailwind apply alpha modifiers to the same tokens. */
+    --color-primary: 133 12 14; /* #850C0E */
+    --color-primary-dark: 97 7 9; /* #610709 */
+    --color-primary-accent: 165 34 40; /* #A52228 */
+    --color-primary-light: 245 220 220; /* #F5DCDC */
+    --color-background: 255 249 242; /* #FFF9F2 */
+    --color-surface: 255 252 248; /* #FFFCF8 */
+    --color-surface-secondary: 245 234 226; /* #F5EAE2 */
+    --color-text-primary: 48 32 31; /* #30201F */
+    --color-text-secondary: 121 107 102; /* #796B66 */
+    --color-border: 232 217 210; /* #E8D9D2 */
+    --color-on-primary: 255 249 242; /* #FFF9F2 */
+
+    --color-icon: var(--color-text-secondary);
+    --color-text-muted-strong: 106 89 82;
+    --color-divider: var(--color-border);
+    --color-control: 137 116 108;
+    --color-primary-hover: var(--color-primary-dark);
+    --color-primary-pressed: var(--color-primary-dark);
+    --color-secondary-hover: var(--color-border);
+    --color-secondary-pressed: 223 201 192;
+    --color-focus: var(--color-primary-accent);
+    --color-selected: var(--color-primary-light);
+    --color-disabled: 225 211 204;
+    --color-on-disabled: var(--color-text-muted-strong);
+
+    --color-success: 32 94 68;
+    --color-success-surface: 228 241 232;
+    --color-warning: 128 73 24;
+    --color-warning-surface: 252 239 218;
+    --color-error: 164 30 49;
+    --color-error-hover: 128 24 42;
+    --color-error-surface: 252 233 234;
+    --color-info: 43 79 126;
+    --color-info-surface: 232 240 250;
+    --color-receipt-warm: 127 58 42;
+    --color-receipt-warm-surface: 247 228 217;
+    --color-receipt-gold: 110 76 28;
+    --color-receipt-gold-surface: 249 236 209;
+    --color-paper: 255 255 255;
+
+    --color-overlay: 47 22 22;
+    --color-overlay-soft: 48 32 31;
+    --color-shadow: 74 37 32;
+    --color-chart-series: var(--color-primary);
+    --color-chart-grid: var(--color-control);
+    --color-chart-axis: var(--color-text-muted-strong);
+    --color-chart-highlight: var(--color-primary-light);
+
+    --radius-8: 0.5rem;
+    --radius-12: 0.75rem;
+    --radius-16: 1rem;
+    --radius-20: 1.25rem;
+    --radius-24: 1.5rem;
+    --radius-32: 2rem;
+    --radius-full: 9999px;
+
+    --shadow-sm: 0 1px 2px rgb(var(--color-shadow) / 0.06);
+    --shadow-card: 0 2px 5px rgb(var(--color-shadow) / 0.06), 0 8px 18px rgb(var(--color-shadow) / 0.05);
+    --shadow-floating: 0 4px 10px rgb(var(--color-shadow) / 0.08), 0 16px 32px rgb(var(--color-shadow) / 0.1);
+    --shadow-soft: 0 10px 32px rgb(var(--color-shadow) / 0.07);
+    --gradient-brand: linear-gradient(135deg, rgb(var(--color-primary-dark)), rgb(var(--color-primary)));
+    --gradient-canvas: linear-gradient(135deg, rgb(var(--color-background)), rgb(var(--color-surface)) 55%, rgb(var(--color-surface-secondary)));
+
+    --glass-opacity: 0.82;
+    --glass-card-opacity: 0.9;
+    --glass-blur: 10px;
+    --glass-card-blur: 12px;
+    --glass-highlight: rgb(var(--color-paper) / 0.7);
+    --glass-shadow: var(--shadow-card);
+    --motion-fast: 150ms;
+    --motion-normal: 200ms;
+    --motion-slow: 300ms;
+    --motion-ease: cubic-bezier(0.2, 0.65, 0.35, 1);
+}

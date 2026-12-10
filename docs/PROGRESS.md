@@ -239,6 +239,112 @@ Chạy Firebase Client SDK `13.4.0` với cache RAM, hai tài khoản thử mớ
 - Kiểm tra đóng giai đoạn đạt regression **10/10**, Repository **10/10**, Security Rules v1 **12/12**, schema nguyên mẫu **5/5**, schema v2 và Rules ghép **9/9**, type-check app và Node, build PWA mặc định với **7 mục precache** và `git diff --check`. Bản build mặc định không đóng gói repository Firestore v2. Build vẫn báo cảnh báo Tailwind và kích thước bundle. Đã rà soát danh sách file và nội dung thay đổi để loại credential, file môi trường, backup và dữ liệu khách hàng khỏi commit.
 - Local Storage vẫn là nguồn mặc định. DB-07 theo [ROADMAP](ROADMAP.md#3-firestore-và-đồng-bộ) tập trung vào các vòng đời offline còn lại, gồm Safari/iOS PWA vào nền hoặc khởi động lại, hết hạn phiên và mất mạng giữa lúc ghi. IndexedDB và hàng đợi ghi bền vững cần quyết định riêng. DB-07 chờ phê duyệt.
 
+## DB-07 · Offline Support trên localhost và Emulator
+
+Ngày **10/12/2026**, người dùng duyệt phạm vi cache RAM, bản nháp trong phiên, kiểm tra kết nối/phiên, đối chiếu kết quả ghi, xung đột revision và cách ly UID. Fast-forward sạch trên `develop` từ `b113ae3` lên `1ed0d9bb89a1cbb4926633c063993012d5dead4b`, khớp `origin/develop`. Hash của `.env.local` giữ nguyên qua lần đồng bộ. Dùng Node 24.23.0, npm 11.21.3, JDK 21 và Firebase CLI 15.38.1. `npm ci --strict-allow-scripts` khôi phục đủ dependency theo lockfile, `npm ls --depth=0` sạch.
+
+### Hành vi đã triển khai
+
+- Workbox phục vụ app shell. Workspace cloud chỉ hiển thị snapshot đã được server xác nhận trong RAM của phiên. Cờ cache ở listener và lần đọc mốc từ server giúp phân biệt dữ liệu đã tải với phạm vi cần có mạng để tải. Sự kiện mạng và foreground kích hoạt kiểm tra, còn kết quả từ Firebase quyết định trạng thái kết nối. Các listener nghiệp vụ tiếp tục dùng chung theo truy vấn và UID.
+- Form và lần lưu đang chờ sống trong RAM. Khi làm mới token tạm thất bại sau khi token hết hạn, ẩn workspace và chặn lệnh mới. Chỉ mở lại bản nháp sau khi xác minh đúng phiên. Đăng xuất, đổi tài khoản hoặc mất quyền xác minh đóng workspace và bỏ callback cũ. Cảnh báo khi đăng xuất hoặc tải lại trang bằng cơ chế trình duyệt hỗ trợ.
+- Mỗi lần lưu giữ nội dung, ID, mã thao tác và revision/định danh gốc. Retry đối chiếu server trước khi tiếp tục manifest hoặc công bố. Tại phiên bản đã công bố, dùng dấu thao tác, ID tạo hoặc manifest đã khóa để xác nhận. Với thao tác xóa đã mất phản hồi hoặc lần sửa bị thay dấu mà không còn chứng cứ, giữ trạng thái chưa rõ. Thử lại dùng chính lần lưu trước. Xung đột giữ bản nháp và có thể xem giá trị hiện hành trên server trước khi mở lại bản ghi. Chuyển lịch vẫn ghi hóa đơn ID cố định và xóa lịch trong cùng transaction.
+
+### Kiểm thử và đối chiếu dữ liệu
+
+| Nhóm | Kết quả |
+| --- | --- |
+| Tự động | Regression **10/10**, Repository v1 **10/10**, schema nguyên mẫu **5/5**, Security Rules v1 **12/12**, schema v2 và Rules ghép **13/13**. Type-check app và Node, build PWA và `git diff --check` qua. |
+| Emulator v2 | Kiểm tra nhiều lần retry, xung đột revision, bản ghi xóa rồi tạo lại, mất bằng chứng sau khi bản khác ghi tiếp, chuyển lịch nguyên tử và đổi UID trong lúc đọc, ghi, xuất. Listener cùng phạm vi được tái sử dụng xuyên reconnect. Tập báo cáo và số bản ghi vẫn khớp. |
+| Chrome headless | Chặn Firebase khi `navigator.onLine` vẫn đúng, chặn phản hồi của lượt commit đã được Emulator xác nhận, kiểm tra retry giữ một bản ghi/revision, xung đột với bản server, hết hạn phiên và phục hồi nháp, cảnh báo tải lại/đăng xuất, đổi UID và giữ nguyên 7 khóa legacy. Cắt mạng sau khi đã ghi dòng đầu của hóa đơn cho thấy dashboard chưa có doanh thu của hóa đơn đó. Thử lại công bố đúng một hóa đơn hai dòng, tổng 140.002 VND. Bản PWA mặc định mở được màn hình đăng nhập offline. |
+| WebKit mô phỏng trên Windows | Đạt cùng nhóm ca Chrome. Ca reconnect có thể cần thử lại sau khi SDK nối được Firebase. Các lần chưa xác nhận tiếp tục giữ lượt lưu cũ. Mở lại app shell offline với service worker đã cài cũng đạt. |
+| Safari/iPhone thật | Chờ nghiệm thu thiết bị với origin HTTPS thử riêng. |
+
+### Tệp thay đổi
+
+- Workspace và giao diện nghiệp vụ gồm `App.tsx`, `components/CloudApp.tsx`, `components/BillEditor.tsx`, `components/CustomerList.tsx` và `components/ServiceManager.tsx`.
+- Phiên và theo dõi bản nháp gồm `components/AuthGate.tsx`, `lib/auth.ts` và `hooks/useSessionDraft.ts`.
+- Kết nối, retry và repository gồm `hooks/useCloudWorkspace.ts`, `hooks/useRealtimeWorkspace.ts`, `lib/data/firestoreRepositoryV2.ts` và `tests/schema/firestoreV2.test.ts`.
+- Biên bản nghiệm thu nằm trong `docs/PROGRESS.md`. Các thay đổi đang ở working tree, chờ nghiệm thu DB-07 trước khi commit hoặc push. Kiểm thử nghiệp vụ của đợt này chỉ dùng dữ liệu giả trên Emulator.
+
+### PWA và nghiệm thu iPhone
+
+- Service worker khai báo 7 mục precache, gồm icon 512×512 được liệt kê hai lần, tương ứng 6 URL riêng. Icon 192×192 trong manifest chưa có. Các lớp giao diện cần Tailwind CDN ở lần tải không có cache trình duyệt. Khi chặn CDN, app shell vẫn tải nhưng giao diện mất định dạng Tailwind. Các lỗi asset/CDN thuộc baseline. Bản build mặc định vẫn chọn Local Storage và không chứa repository Firestore v2.
+- Đề xuất origin HTTPS trên mạng thử riêng với chứng chỉ CA cục bộ được iPhone tin cậy. Dùng cấu hình thử tách riêng, giới hạn hostname và project `demo-nail-orangeui`, phục vụ app shell và đưa kết nối Auth/Firestore Emulator qua HTTPS trên máy thử. Cần duyệt bổ sung cấu hình build, điểm kết nối Emulator dành cho HTTPS và sửa asset/CDN trước khi thực hiện. Giữ môi trường thử ngoài public preview và Production.
+- Trên iPhone, kiểm tra Safari và app được thêm vào Home Screen. Cài online, xác minh icon và app shell, rồi thử chế độ máy bay sau khi đã tải dữ liệu và khi khởi động lạnh. Tạo nháp, chuyển nền rồi quay lại, mô phỏng hết hạn phiên, khôi phục mạng và kiểm tra một lần lưu duy nhất. Thử buộc đóng, cập nhật service worker, đổi sang UID khác khi đang lưu hoặc xuất, chuyển lịch và đối chiếu doanh thu với Chrome dùng cùng UID. Ghi phiên bản iOS, trạng thái phiên ghi nhớ, số bản ghi, revision và kết quả ở từng bước.
+- Giới hạn theo thiết kế. Nháp và thông tin đối chiếu mất khi tiến trình bị giải phóng. Safari/iOS có thể bỏ qua cảnh báo tải lại. Các lần ghi chưa rõ mà schema hiện tại thiếu bằng chứng cần đối chiếu thủ công. Lưu nháp qua restart, biên nhận thao tác lâu dài và thay đổi cache PWA cần duyệt riêng.
+
+## DB-07 · Hoàn thiện PWA sau nghiệm thu có điều kiện
+
+Giữ baseline `develop` tại `1ed0d9bb89a1cbb4926633c063993012d5dead4b` và các thay đổi DB-07 trong working tree. Nguồn mặc định vẫn là Local Storage. Phạm vi bổ sung gồm tài nguyên PWA và bản nghiệm thu iPhone dùng Emulator.
+
+- Tailwind **3.4.19** được biên dịch qua PostCSS và Autoprefixer. Palette, shadow, radius và breakpoint hiện hành được giữ. Các lớp động cho theme, trạng thái và kích thước lưu dưới dạng tên lớp đầy đủ trong các file Tailwind quét. Noto Sans Variable được đóng gói tại chỗ, gồm bộ ký tự tiếng Việt. App shell và cửa sổ in lấy CSS/font từ build hoặc cache. Đã bỏ CDN Tailwind, Google Fonts và import map CDN dư.
+- Manifest dùng logo 192×192 mới, logo 512×512 hiện có và bản 512×512 maskable chừa biên để giữ nội dung logo. Workbox khai báo **16 URL riêng** cho build mặc định, gồm CSS và WOFF2. Build iPhone có thêm chunk cloud nên có **17 URL riêng**. Worker mới chờ các client cũ đóng trước khi thay bộ asset. Cách này giữ trang cũ cùng phiên bản CSS/JS và tránh reload tự động khi còn nháp.
+- Mode `iphone-emulator` xuất `dist-iphone/`, chỉ chấp nhận origin HTTPS IPv4 nội bộ đã cấu hình và proxy Auth/Firestore về Emulator loopback. Chính sách CSP giới hạn tài nguyên và kết nối vào origin thử, gồm chặn ảnh kiểm tra mạng bên ngoài của SDK. Kiểm tra bundle iPhone không chứa API key, Sender ID hay App ID của Firebase DEV. Các lệnh Windows, quy tắc tường lửa, chứng chỉ iPhone, cài/gỡ PWA và checklist thiết bị nằm trong [Hướng dẫn nghiệm thu iPhone](IPHONE_PWA_TEST.md).
+
+| Kiểm thử | Kết quả |
+| --- | --- |
+| Tự động | Regression **10/10**, Repository **10/10**, schema **5/5**, Security Rules **12/12**, schema v2/Rules ghép **13/13**. Type-check app và Node, build mặc định và build iPhone, `git diff --check` qua. Audit đầy đủ và runtime đều 0 mục. Lockfile giữ các phiên bản đã có và các gói mới không yêu cầu install script. |
+| Chrome và WebKit mô phỏng | Đạt DB-07 với lỗi mạng được chèn trước ghi, giữa các dòng và sau commit. Đã kiểm tra khởi động lại tiến trình offline sau khi precache, font tiếng Việt và bố cục ở 390 px, icon đúng kích thước, giữ nguyên 7 khóa legacy và bật worker mới sau khi client cũ đóng. Trong ca cập nhật, URL asset cũ bị gỡ phía máy chủ và trang cũ vẫn dùng bộ CSS/JS đã cache. |
+| HTTPS thử trên Windows | Xác minh TLS bằng CA thử, đăng nhập và ghi Auth/Firestore qua proxy loopback bằng Chrome, cắt mạng rồi kiểm chứng thao tác in nhận đúng nội dung, CSS và font từ cache. Chưa thử máy in vật lý. |
+| Safari/iPhone thật | Chờ người dùng nghiệm thu. Cache trình duyệt và RAM phụ thuộc vòng đời iOS. Bản build vẫn báo cảnh báo kích thước JS. |
+
+**Tệp bổ sung hoặc sửa trong lượt này.** `.gitignore`, `App.tsx`, `components/BillViewModal.tsx`, `hooks/useCloudWorkspace.ts`, `index.html`, `index.css`, `lib/auth.ts`, `lib/firebase.ts`, `lib/firestore.ts`, `package.json`, `package-lock.json`, `postcss.config.js`, `tailwind.config.js`, `vite-env.d.ts`, `vite.config.ts`, `public/pwa-192x192.png`, `public/pwa-maskable-512x512.png`, `public/noto-sans-LICENSE.txt`, `docs/IPHONE_PWA_TEST.md` và `docs/PROGRESS.md`. Các thay đổi chờ nghiệm thu trên iPhone trong working tree.
+
+## UI bổ sung · Âm lịch trong biểu đồ doanh thu
+
+- Thêm ngày âm dưới ngày dương và công tắc **Âm lịch** căn phải dưới điều hướng tháng. Công tắc bật mặc định và lưu theo trình duyệt/origin tại `nailSpa:ui:revenueLunarCalendar`. Ngày thường chỉ hiện số ngày. Mùng 1 hiện `1/tháng`, với thông tin tháng nhuận trong nhãn trợ năng.
+- Chuyển đổi ngày dân sự của ô lịch tại UTC+7 bằng `@lichta/core@3.0.1`, theo thuật toán Hồ Ngọc Đức. Phép tính nằm trong trình duyệt và dùng được offline. Tổng doanh thu, ngày chọn hóa đơn, truy vấn và schema Firestore giữ nguyên. Đây là tính năng UI độc lập với DB-07. [Tài liệu thuật toán](https://github.com/zeforc/lichta/blob/main/docs/ALGORITHM.md)
+- Regression **13/13**, gồm giao tháng/năm dương, ranh giới tháng 6 nhuận năm 2025 và Tết Việt Nam. Type-check app và Node, build PWA, `git diff --check` và audit đầy đủ/runtime đều đạt. Dependency mới không có install script.
+- Chrome ở 1280 px và WebKit mô phỏng ở 390 px đạt các ca mặc định bật, hiển thị Tết `1/1`, tắt qua bàn phím, nhớ sau tải lại và bật lại khi offline. Safari/iPhone thật chưa kiểm thử tính năng này.
+- Nghiệm thu tại `http://127.0.0.1:3002/` bằng tài khoản Emulator hiện có. Tính năng đang ở working tree để người dùng kiểm tra trước khi commit, push hoặc triển khai.
+
+## DB-07 · PWA Auto Update có bảo vệ nghiệp vụ
+
+- Trước khi sửa, HTTPS trả bundle âm lịch `index-Do8B0N3y.js`, scope `/`, 17 mục precache khớp asset và `Cache-Control: no-cache` cho HTML và worker. Mã đăng ký chỉ gọi `register()` lúc tải trang, không yêu cầu `update()` hay gửi thông điệp kích hoạt. Đã tái hiện trên Chrome và WebKit bằng hai bản cũ thực tế: bản server mới đã có, worker mới ở `waiting`, worker active tiếp tục phục vụ app shell cũ. Trạng thái worker của iPhone thực tế chưa được quan sát trực tiếp.
+- Đăng ký cùng scope với `updateViaCache: 'none'`. Kiểm tra lúc khởi động, foreground, reconnect và mỗi 5 phút khi hoạt động. Worker đợi tất cả cửa sổ đồng ý và khóa thao tác ngắn trước khi gọi `skipWaiting()`. Bản nháp, lượt ghi, retry, revision conflict và kết quả chưa rõ giữ bản hiện tại. Đổi controller rồi mới reload một lần theo build ID, sau đó hiện toast. Cơ chế tiếp tục dùng Workbox để mở app shell offline. Vite Preview dùng cache kiểm tra lại cho HTML/worker và immutable cho asset có hash.
+- Chrome và WebKit mô phỏng đã qua ca A → B khi mở lại và khi app đang chạy, mất mạng/lỗi tải asset, reconnect, chu kỳ timer mô phỏng, hai tab có nháp hóa đơn và lịch hẹn, transaction thật đang chờ phản hồi từ Emulator, giữ phiên đăng nhập ghi nhớ, bảy khóa legacy, một lần reload và mở app shell mới offline. Regression **16/16**, type-check app/Node và build cả hai chế độ đạt. Không chạy lại bộ Rules/Repository độc lập trong đợt này để tránh dùng chung cổng với Emulator đang phục vụ iPhone.
+- HTTPS thử trên mạng nội bộ đã phục vụ build `mxhb5pz6-a1d933`, bundle `index-NkgOR979.js`, 16 mục precache và coordinator theo build. Hồ sơ Chrome mới xác nhận đúng scope, worker active và header cache. Giữ bundle cũ cho các cửa sổ đang mở. Build vẫn có cảnh báo kích thước bundle.
+- Safari/PWA trên iPhone thật chờ người dùng nghiệm thu. Lần đầu chuyển từ bản chưa có giao thức điều phối, lưu và xử lý xong nghiệp vụ rồi đóng các cửa sổ cũ cùng origin một lần. Những lần sau tự cập nhật khi các cửa sổ phản hồi an toàn. [Checklist iPhone](IPHONE_PWA_TEST.md#4-checklist-nghiệm-thu-trên-thiết-bị-thật)
+
+### Chẩn đoán Standalone khi chỉ có Windows và iPhone
+
+- Người dùng xác nhận Safari trên iPhone thấy âm lịch, trong khi icon Home Screen vẫn mở bản cũ sau khi đóng tác vụ. Safari và Home Screen web app có vùng dữ liệu riêng. Chưa có quan sát worker của icon trên iPhone để xác nhận nó chưa tải, cài thất bại hay đang chờ.
+- HTTPS Emulator bổ sung log vòng đời và request asset tại `/__nail_pwa_lab.json`. Có thể quan sát request `sw.js`, lần cài và lần kích hoạt từ máy chủ dù bundle cũ vẫn mở. Log giới hạn 200 dòng trong RAM, không ghi UID, nội dung nghiệp vụ hay cookie. Điều kiện an toàn Auto Update, scope, manifest và dữ liệu dùng thử giữ nguyên.
+- Build `mxhc0dxc-bf131c` đang chạy tại HTTPS iPhone. Chrome thử ghi đủ `install-start`, `installed`, `activate-start`, `controller-seen`; 16 mục precache, type-check app/Node, build iPhone và regression **16/16** đạt. Chờ một lượt mở icon có ghi giờ trên iPhone thật. [Hướng dẫn Windows và iPhone](IPHONE_PWA_TEST.md#nghiệm-thu-trên-windows-và-iphone-khi-không-có-mac)
+
+### Giao diện · Bai Jamjuree
+
+- Đặt Bai Jamjuree làm font sans toàn cục. Tailwind, body, form, biểu đồ và nội dung in kế thừa cùng font. Dùng `@fontsource/bai-jamjuree@5.3.1`, 16 tệp WOFF2 cho bốn weight 400/500/600/700 và các bộ ký tự, gồm tiếng Việt. Giữ kích thước chữ và quy tắc bố cục hiện có. Kèm giấy phép OFL.
+- Chrome desktop 1280 px và WebKit mô phỏng 390 px đã kiểm tra dấu tiếng Việt ở cả bốn weight, login shell khi offline, Dashboard và lịch doanh thu sau đăng nhập, cùng bề rộng trang. Chrome qua HTTPS xác nhận popup in hóa đơn dùng Bai Jamjuree lúc offline. Regression **16/16**, type-check app/Node, build mặc định và build iPhone, audit đầy đủ/runtime và `git diff --check` đạt.
+- HTTPS iPhone đang phục vụ build `mxhd1946-0339e8`. Xác minh đủ 16 file font hợp lệ trong Workbox precache và worker mới kích hoạt trong hồ sơ Chrome thử. Giữ cơ chế Auto Update và bản cũ cho client còn đang mở. Safari/PWA iPhone thật chờ nghiệm thu.
+
+## UI-01 · Deep Red & Cream Design System · 10/12/2026
+
+Triển khai trên `develop` tại `1ed0d9bb89a1cbb4926633c063993012d5dead4b`, cùng các thay đổi chưa commit của DB-07, âm lịch và Bai Jamjuree. Bảng màu dùng chung chạy tại `http://127.0.0.1:3002/` với Firebase Emulator. Bản build mặc định tiếp tục dùng Local Storage. UI-01 chờ nghiệm thu trước khi commit, push hoặc triển khai.
+
+### Design tokens và giao diện
+
+- Màu thương hiệu gồm `primary` #850C0E, `primary-dark` #610709, `primary-accent` #A52228, `primary-light` #F5DCDC và `on-primary` #FFF9F2. Nền gồm `background` #FFF9F2, `surface` #FFFCF8 và `surface-secondary` #F5EAE2. Chữ gồm `text-primary` #30201F, `text-secondary` #796B66 và `border` #E8D9D2 cho đường viền.
+- Token ngữ nghĩa bao phủ chữ và icon, đường phân cách, viền điều khiển, hover, pressed, focus, selected, disabled, success, warning, error, info, overlay và bảng màu biểu đồ. Các nền nhuộm màu dùng `text-muted-strong` khi chữ phụ cần thêm tương phản. Màu huy chương thứ hạng là một phần của minh họa. Mẫu hóa đơn giữ nguyên ID hiện có và dùng các màu riêng theo mẫu.
+- Token nền tảng gồm radius 8, 12, 16, 20, 24, 32 px và `full`, bốn bóng mềm, gradient đỏ thương hiệu và gradient nền kem. Giao diện đầu trang và thanh điều hướng dùng token nền trong mờ, độ nhòe, viền sáng và bóng cho hiệu ứng hiện có. Transition 150/200/300 ms dùng easing chung. Chế độ giảm chuyển động tắt transition, bounce, pulse và animation biểu đồ.
+- Áp dụng cho đăng nhập, đăng ký, đặt lại mật khẩu, tài khoản, Tổng quan, biểu đồ, lịch doanh thu và âm lịch, danh sách và chi tiết hóa đơn, trình soạn hóa đơn/lịch hẹn, dịch vụ, khách hàng, lịch sử khách, cài đặt, hộp thoại và thông báo. Trạng thái đang tải, trống, lỗi và mất kết nối dùng các màu theo ngữ nghĩa. Bai Jamjuree và metadata nhận diện PWA được giữ nguyên.
+
+**Tệp UI-01.** `styles/theme.css`, `index.css`, `tailwind.config.js`, `App.tsx`, `components/AuthGate.tsx`, `components/Dashboard.tsx`, `components/RevenueCalendar.tsx`, `components/BillEditor.tsx`, `components/BillList.tsx`, `components/BillViewModal.tsx`, `components/CustomerList.tsx`, `components/CustomerHistoryModal.tsx`, `components/ServiceManager.tsx` và `docs/PROGRESS.md`. Các tệp DB-07, Auth/Firebase, schema/Rules, cấu hình môi trường và service worker trong working tree thuộc các đợt trước.
+
+### Kiểm thử và ảnh nghiệm thu
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| Regression và build | `npm test` 16/16, type-check app và Node, production build PWA, `git diff --check` đạt. Build đóng gói 1 CSS và 16 WOFF2 trong precache. Vite vẫn cảnh báo bundle JS vượt 500 kB. |
+| Chrome desktop và WebKit mô phỏng mobile | Kiểm tra 10 giao diện chính ở 1280×900 và 390×844, đúng font, không phát hiện tràn ngang hay lỗi runtime trong các luồng thử. Kiểm tra focus bằng Tab, hover nút chính, đăng ký/đặt lại mật khẩu, giảm chuyển động, công tắc âm lịch, màu lỗi đăng nhập và màu mất kết nối Emulator. Bảy khóa Local Storage legacy giữ nguyên giá trị giả trong hồ sơ thử. |
+| Offline | Chrome và WebKit mở app shell đăng nhập khi ngắt mạng sau precache. CSS Deep Red–Cream và Bai Jamjuree tiếng Việt tải được từ cache. |
+| Tương phản | 19 cặp token đại diện đạt ngưỡng WCAG AA tương ứng. Chữ trên nền nút chính 9,77:1, chữ phụ trên nền kem 4,89:1, chữ phụ đậm trên nền chọn 5,11:1, viền điều khiển trên surface 4,30:1. |
+| Safari/iPhone thật | Chưa kiểm thử trên thiết bị. HTTPS iPhone đang chạy build tiếp nhận từ đợt trước. |
+
+Ảnh mẫu đăng nhập và Tổng quan đã được lưu trong [bộ ảnh bàn giao](review/README.md). Dòng cảnh báo dưới ảnh do Firebase Authentication Emulator hiển thị.
+
+**Đề xuất UI-02.** Sau khi UI-01 được nghiệm thu, thử Liquid Glass trước ở thanh điều hướng và menu cài đặt. Dùng chung các token đã có, chuẩn bị nền đặc khi trình duyệt không hỗ trợ `backdrop-filter`, sau đó kiểm thử tương phản trên nội dung cuộn và độ mượt trên Safari/iPhone thật trước khi áp dụng rộng hơn.
+
 ## Project Skill · nail-design-system · 10/12/2026
 
 - Tạo [skill cấp repository](../.agents/skills/nail-design-system/SKILL.md) trên `develop` và thêm một dòng dẫn trong [AGENTS.md](../AGENTS.md). Skill định hướng Deep Red – Cream Liquid Glass và Bai Jamjuree theo source UI-01, hướng dẫn 32 component, quy trình nghiệm thu ở sáu chiều rộng và các ranh giới bảo vệ nghiệp vụ/PWA.
@@ -260,3 +366,34 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 - OpenAI đã gỡ Frontend Skill khỏi danh mục chính tại [commit gỡ](https://github.com/openai/skills/commit/11c643813b4645ca9f25d49ca180697732e0141a). Bản ghim giữ nguyên nội dung upstream trước khi gỡ. Skill Playwright dùng CLI từ Microsoft. Wrapper upstream dùng Bash, đã kiểm tra lệnh tương ứng từ PowerShell với CLI 0.1.25.
 - Đối chiếu file với nguồn và xác nhận Git có thể đồng bộ các file skill. Giữ giấy phép đi kèm, bổ sung bản LICENSE của repo upstream vào thư mục UI/UX Pro Max. Codex App Server nhận diện cả bốn skill ở scope repo, đều bật và trả danh sách lỗi rỗng. Tra cứu UX bằng Python và mở Chrome/lấy snapshot bằng Playwright CLI đều đạt trong lượt smoke test.
 - Người dùng đã nghiệm thu bộ công cụ và duyệt commit riêng skill cùng tài liệu. Các đợt DB-07 và UI-01 có thay đổi riêng đang ở working tree. Push cần bảo đảm nhánh develop không kích hoạt Vercel Preview theo yêu cầu của lượt nghiệm thu.
+
+## UI-02 · Layout Redesign Planning
+
+- Đã audit UI-01 bằng Chrome và WebKit mô phỏng ở sáu chiều rộng, đối chiếu các component và trạng thái còn lại qua source. Các điểm ưu tiên gồm thanh cố định và safe area, phân cấp Tổng quan, khả năng quét danh sách và vùng lưu trong form trên iPhone.
+- [Kế hoạch UI-02](UI-02_LAYOUT_REDESIGN_PLAN.md) nêu vấn đề, phương án và tiêu chí theo từng màn hình. Đề xuất duyệt App shell, Tổng quan, danh sách và form Hóa đơn làm nhóm mẫu. Safari/PWA trên iPhone thật nằm trong cổng nghiệm thu UI-02.
+- Tài liệu kế hoạch ở working tree, chờ người dùng duyệt trước khi triển khai.
+
+## UI-02 · Đợt 1 · Bố cục App Shell, Tổng quan, danh sách và form Hóa đơn
+
+- App Shell dùng điều hướng trái ở màn hình rộng và thanh dưới ổn định trên mobile. Header cuộn cùng nội dung. Đã dành safe area và khoảng cuối trang cho thanh dưới, cho phép zoom, dùng trạng thái điều hướng có ngữ nghĩa và chuyển thông báo cloud vào luồng đọc của workspace.
+- Tổng quan đưa doanh thu hôm nay và nút Tạo hóa đơn vào một khối, gộp số liệu tuần và tháng, để biểu đồ bảy ngày và lối vào lịch doanh thu xuất hiện sớm hơn. Danh sách Hóa đơn dùng hàng phẳng theo ngày, dành chỗ cho tên khách, ngày và số tiền. Hành động sửa/xóa nằm trong vùng mở rộng theo hóa đơn. Ô ngày vẫn dùng picker native và hiển thị trạng thái lọc bằng tiếng Việt.
+- Form dùng chung một bộ điều khiển dịch vụ theo mọi viewport, thu gọn nhóm khách/ngày/giờ và tách thanh toán. Mobile có thanh tổng tiền/lưu gần đáy, điều hướng chính nhường chỗ trong lúc sửa. Thanh lưu về luồng cuộn khi phát hiện bàn phím làm giảm chiều cao Visual Viewport. Desktop dùng panel thanh toán bên phải. Bố cục mới cũng áp dụng cho form Lịch hẹn dùng chung.
+- Sau khi xem ảnh vòng đầu, chuyển CTA tạo hóa đơn từ nút nổi sang dải thao tác có nền đặc, làm rõ ô lọc ngày trống trên WebKit, đặt lối vào lịch cùng hàng tiêu đề biểu đồ khi đủ chỗ và gộp phần thanh toán desktop thành một panel. Mở [ảnh trước/sau cho bốn nhóm](review/README.md) ở 390 và 1440 px.
+- Playwright kiểm tra WebKit ở 375/390/430 px và Chrome ở 768/1024/1440 px. Đạt 10 giao diện tại mỗi chiều rộng, với các ca tìm khách, lọc và bỏ lọc ngày, mở chi tiết, mở/hủy xóa, tạo hóa đơn hai dịch vụ có giảm giá với tổng 250.000 ₫. Ca chỉnh sửa có biến thể và số lượng tại 390/1440 px cho tổng 410.000 ₫. Dữ liệu thử nằm trong browser context cô lập. Bảy khóa legacy giữ nguyên và không phát hiện tràn ngang trong các ca đã thử.
+- Regression 16/16, type-check app/Node, build PWA và `git diff --check` đạt. Đối chiếu source xác nhận các phép tính doanh thu, lưu/xóa hóa đơn và tính tổng khớp UI-01. Vite vẫn cảnh báo bundle JS vượt 500 kB. Safari/PWA Standalone trên iPhone thật và bàn phím vật lý iOS chưa được nghiệm thu. HTTPS đang chạy từ đợt trước giữ bản build hiện có.
+- Tệp triển khai gồm `App.tsx`, `index.css`, `index.html`, `components/Dashboard.tsx`, `components/BillList.tsx`, `components/BillEditor.tsx` và tài liệu này. Bản thử lúc triển khai dùng localhost cổng 3002 trên máy công ty.
+
+## Bàn giao sang máy nhà · 10/12/2026
+
+- `develop` nhận snapshot WIP của các thay đổi đã có từ DB-07, âm lịch, Bai Jamjuree, UI-01 và UI-02 đợt 1. Bộ kỹ năng nằm trong commit `2f2982a` ngay trước snapshot. UI-02 đợt 1 đạt kiểm thử kỹ thuật và chờ người dùng nghiệm thu thẩm mỹ, Safari và PWA Standalone trên iPhone thật. Tạm dừng chỉnh sửa giao diện ở mốc này.
+- Nguồn chính thức của Design System là [theme.css](../styles/theme.css), [cấu hình Tailwind](../tailwind.config.js) và [nail-design-system](../.agents/skills/nail-design-system/SKILL.md). Bai Jamjuree dùng WOFF2 nội bộ với subset tiếng Việt và bốn độ đậm 400/500/600/700. Git đồng bộ cả tài nguyên font qua lockfile và giấy phép, cùng token và CSS.
+- Bốn skill bổ trợ, URL và commit nguồn nằm ở bảng “Công cụ chuẩn bị Layout Redesign” phía trên. Tất cả nằm dưới `.agents/skills/` và theo repo sang máy nhà. Mở repo trong Codex để tự nhận diện. Gọi trực tiếp bằng `$nail-design-system`, `$frontend-skill`, `$ui-ux-pro-max`, `$vercel-react-best-practices` hoặc `$playwright`. Tra cứu UI/UX Pro Max cần Python 3. Playwright dùng runtime riêng ngoài dependency app, bản CLI đã thử là 0.1.25.
+
+### Checklist máy nhà
+
+1. Mở hoặc clone repo, chuyển sang `develop` và đồng bộ bằng `git pull --ff-only origin develop`. Kiểm tra `git status --short --branch` và `git rev-parse --short HEAD`.
+2. Dùng Node 24 và JDK 21 cho Emulator. Chạy `npm.cmd ci --strict-allow-scripts`. Tạo `.env.local` của máy nhà từ [mẫu biến](../.env.example) và Firebase Web App config DEV đã được cấp. Tạo tài khoản và dữ liệu giả mới trong Emulator khi cần. Cấu hình local, phiên, dữ liệu Emulator, chứng chỉ và dữ liệu người dùng theo origin nằm ngoài Git.
+3. Chạy `npm.cmd run emulators:v2` ở cửa sổ riêng. Với Vite dev, chọn `$env:VITE_DATA_SOURCE='firestore-emulator'` trong PowerShell của phiên thử và chạy `npm.cmd run dev -- --host 127.0.0.1 --port 3002`. Mở localhost và đối chiếu [bộ ảnh trong repo](review/README.md).
+4. Nghiệm thu lần lượt App Shell, Tổng quan, danh sách và form hóa đơn. Chú ý cuộn, tên dài, đọc số tiền, lọc ngày, thứ tự Tab, thanh lưu và thao tác một tay. Khi dựng lại origin HTTPS ở nhà, dùng IPv4 và chứng chỉ của máy mới theo [hướng dẫn iPhone](IPHONE_PWA_TEST.md). Ghi model, iOS, build ID và kết quả Safari/Standalone riêng.
+5. Sau khi đổi origin thử, kiểm tra phiên ghi nhớ và khởi động offline trên chính origin mới. Kiểm tra bàn phím, safe area, Home Screen, quay về foreground và cập nhật khi còn bản nháp. Trạng thái của bản PWA từng cài trên origin cũ không dùng để kết luận cho origin mới.
+6. Chốt thẩm mỹ và nghiệm thu iPhone trước khi mở đợt UI-02 tiếp theo. Theo dõi riêng cảnh báo bundle lớn, điều kiện bàn phím/Visual Viewport và lần chuyển từ PWA legacy sang Auto Update trên iPhone thật.

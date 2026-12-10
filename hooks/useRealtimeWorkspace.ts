@@ -76,18 +76,14 @@ const allBookings: SalesScope = { group: 'bookings' };
 export function useRealtimeWorkspace(repo: FirestoreV2Repository | null, view: View, month: string, refresh: number,
   onError: (reason: unknown) => void) {
   const [today, setToday] = useState(todayInShop);
-  const [networkDown, setNetworkDown] = useState(() => !navigator.onLine);
   useEffect(() => {
     if (!repo) return;
-    const timer = setInterval(() => setToday(todayInShop()), 30000);
-    const updateNetwork = () => setNetworkDown(!navigator.onLine);
-    updateNetwork();
-    window.addEventListener('online', updateNetwork);
-    window.addEventListener('offline', updateNetwork);
+    const updateDay = () => setToday(todayInShop());
+    const timer = setInterval(updateDay, 30000);
+    document.addEventListener('visibilitychange', updateDay);
     return () => {
       clearInterval(timer);
-      window.removeEventListener('online', updateNetwork);
-      window.removeEventListener('offline', updateNetwork);
+      document.removeEventListener('visibilitychange', updateDay);
     };
   }, [repo]);
 
@@ -116,7 +112,8 @@ export function useRealtimeWorkspace(repo: FirestoreV2Repository | null, view: V
     bookings: bookingHistory?.value ?? due?.value ?? noSales,
     due: due?.value ?? noSales,
     dueReady: Boolean(due),
-    offline: networkDown || due?.source === 'cache' || shop?.source === 'cache',
+    serverReady: due?.source === 'server' && shop?.source === 'server',
+    offline: [due, shop, sales, people, serviceRows, categoryRows].some(result => result?.source === 'cache'),
     services: serviceRows?.value ?? noServices,
     categories: categoryRows?.value ?? null,
     customers: people?.value ?? noCustomers,

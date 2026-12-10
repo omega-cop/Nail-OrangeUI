@@ -166,7 +166,7 @@ export const GoldMedalIcon: React.FC<React.SVGProps<SVGSVGElement>> = (props) =>
       <circle cx="32" cy="40" r="20" fill="#D97706" />
       <circle cx="32" cy="40" r="18" fill="url(#medal-gold)" />
       <circle cx="32" cy="40" r="16" stroke="#FBBF24" strokeWidth="1" fill="none" opacity="0.5" />
-      <text x="32" y="49" fontFamily="sans-serif" fontSize="24" fontWeight="bold" fill="#A16207" textAnchor="middle">1</text>
+      <text x="32" y="49" fontFamily="inherit" fontSize="24" fontWeight="bold" fill="#A16207" textAnchor="middle">1</text>
     </g>
   </svg>
 );
@@ -194,7 +194,7 @@ export const SilverMedalIcon: React.FC<React.SVGProps<SVGSVGElement>> = (props) 
       <circle cx="32" cy="40" r="20" fill="#9CA3AF" />
       <circle cx="32" cy="40" r="18" fill="url(#medal-silver)" />
       <circle cx="32" cy="40" r="16" stroke="#E5E7EB" strokeWidth="1" fill="none" opacity="0.5" />
-      <text x="32" y="49" fontFamily="sans-serif" fontSize="24" fontWeight="bold" fill="#4B5563" textAnchor="middle">2</text>
+      <text x="32" y="49" fontFamily="inherit" fontSize="24" fontWeight="bold" fill="#4B5563" textAnchor="middle">2</text>
     </g>
   </svg>
 );
@@ -222,7 +222,7 @@ export const BronzeMedalIcon: React.FC<React.SVGProps<SVGSVGElement>> = (props) 
       <circle cx="32" cy="40" r="20" fill="#9A3412" />
       <circle cx="32" cy="40" r="18" fill="url(#medal-bronze)" />
       <circle cx="32" cy="40" r="16" stroke="#FB923C" strokeWidth="1" fill="none" opacity="0.5" />
-      <text x="32" y="49" fontFamily="sans-serif" fontSize="24" fontWeight="bold" fill="#78350F" textAnchor="middle">3</text>
+      <text x="32" y="49" fontFamily="inherit" fontSize="24" fontWeight="bold" fill="#78350F" textAnchor="middle">3</text>
     </g>
   </svg>
 );

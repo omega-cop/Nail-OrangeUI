@@ -19,8 +19,17 @@ import { usingCloudData } from './lib/firebase';
 import type { useCloudWorkspace, ActionResult } from './hooks/useCloudWorkspace';
 import { observedVersion } from './lib/data/observedVersion';
 import type { Revision } from './lib/data/firestoreRepositoryV2';
+import { useSessionDraft } from './hooks/useSessionDraft';
+import { appBuildId } from './lib/pwaUpdate';
 
-export type AppProps = { uid: string; onOpenAccount: () => void };
+const workspaceNavigation = [
+  { view: 'dashboard', label: 'Tổng quan', Icon: HomeIcon },
+  { view: 'list', label: 'Hóa đơn', Icon: ListBulletIcon },
+  { view: 'services', label: 'Dịch vụ', Icon: TagIcon },
+  { view: 'customers', label: 'Khách hàng', Icon: UsersIcon },
+] as const;
+
+export type AppProps = { uid: string; onOpenAccount: () => void; sessionLocked?: boolean };
 type LocalData = ReturnType<typeof useBills> & ReturnType<typeof useBookings> & ReturnType<typeof useServices>
   & ReturnType<typeof useCustomers> & ReturnType<typeof useShopSettings>;
 type AppData = { [K in keyof LocalData]: LocalData[K] extends (...args: infer Args) => void
@@ -33,7 +42,9 @@ function LocalApp(props: AppProps) {
   return <AppView {...props} data={data} />;
 }
 
-const CloudApp = import.meta.env.DEV ? React.lazy(() => import('./components/CloudApp')) : null;
+const CloudApp = import.meta.env.DEV || import.meta.env.MODE === 'iphone-emulator'
+  ? React.lazy(() => import('./components/CloudApp'))
+  : null;
 
 export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspace }> = ({ uid, onOpenAccount, data, cloud }) => {
   const notifiedBookingsKey = accountStorageKey(uid, 'nailSpaNotifiedBookings');
@@ -63,14 +74,12 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
   // State for Shop Name Editor
   const [isEditingShopName, setIsEditingShopName] = useState(false);
   const [tempShopName, setTempShopName] = useState('');
+  useSessionDraft(isEditingShopName && tempShopName !== shopName, isEditingShopName);
   const editShopVersion = useRef<Revision | null>(null);
 
   // State for Theme Selector
   const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
-
-  // Scroll Aware Navigation State
-  const [isNavVisible, setIsNavVisible] = useState(true);
-  const lastScrollY = useRef(0);
+  useSessionDraft(false, isThemeModalOpen);
 
   // --- Notification / Booking Check Logic ---
   // Using a queue for multiple concurrent notifications
@@ -101,6 +110,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
   // Snooze Logic
   const [isSnoozeMode, setIsSnoozeMode] = useState(false);
   const [snoozeDuration, setSnoozeDuration] = useState<number | null>(null);
+  useSessionDraft(isSnoozeMode && snoozeDuration !== null, isSnoozeMode);
 
   // Persist Tab Selection in BillList
   const [activeListTab, setActiveListTab] = useState<'bills' | 'bookings'>('bills');
@@ -121,25 +131,9 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
     };
   }, []);
 
-  // Handle Scroll for Menu Visibility
   useEffect(() => {
-    const handleScroll = () => {
-      const currentScrollY = window.scrollY;
-      
-      if (currentScrollY > lastScrollY.current && currentScrollY > 50) {
-        // Scrolling down & past threshold -> Hide
-        setIsNavVisible(false);
-      } else {
-        // Scrolling up -> Show
-        setIsNavVisible(true);
-      }
-      
-      lastScrollY.current = currentScrollY;
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+    window.scrollTo(0, 0);
+  }, [currentView]);
 
   // --- Booking Timer Logic (Catch-up Mechanism) ---
   const reminderBookings = cloud?.dueBookings ?? bookings;
@@ -243,11 +237,11 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 
   // Themes Data
   const themes = [
-    { id: 'default', name: 'Mặc định (Hồng)', color: 'bg-pink-100 border-pink-300' },
-    { id: 'blue', name: 'Chuyên nghiệp', color: 'bg-blue-100 border-blue-300' },
-    { id: 'gold', name: 'Sang trọng', color: 'bg-stone-800 border-yellow-500' },
-    { id: 'green', name: 'Tươi mới', color: 'bg-emerald-100 border-emerald-300' },
-    { id: 'orange', name: 'Năng động', color: 'bg-orange-100 border-orange-300' },
+    { id: 'default', name: 'Mặc định (Hồng)', color: 'bg-selected border-primary/40' },
+    { id: 'blue', name: 'Chuyên nghiệp', color: 'bg-info-surface border-info/40' },
+    { id: 'gold', name: 'Sang trọng', color: 'bg-receipt-gold-surface border-receipt-gold/40' },
+    { id: 'green', name: 'Tươi mới', color: 'bg-success-surface border-success/40' },
+    { id: 'orange', name: 'Năng động', color: 'bg-receipt-warm-surface border-receipt-warm/40' },
   ];
 
   const handleSelectTheme = async (themeId: string) => {
@@ -468,7 +462,8 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
   const renderView = () => {
     switch (currentView) {
       case 'dashboard':
-        return <Dashboard bills={bills} businessZone={Boolean(cloud)} onViewRevenueHistory={() => setCurrentView('revenue-calendar')} />;
+        return <Dashboard bills={bills} businessZone={Boolean(cloud)} onAddBill={handleAddNewBill}
+          onViewRevenueHistory={() => setCurrentView('revenue-calendar')} />;
       case 'editor':
         return <BillEditor 
             linkCustomers={Boolean(cloud)}
@@ -540,38 +535,15 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
     }
   };
 
-  const NavItem: React.FC<{ view: View; label: string; icon: React.ReactNode }> = ({ view, label, icon }) => (
-    <button
-      onClick={() => setCurrentView(view)}
-      className={`flex flex-col items-center justify-center w-full p-1 transition-all duration-300 ${
-        currentView === view ? 'text-primary' : 'text-gray-400 hover:text-primary/70'
-      }`}
-    >
-      <div className={`p-1.5 rounded-2xl transition-all duration-300 ${currentView === view ? 'bg-pink-50 transform scale-105' : 'bg-transparent'}`}>
-        {icon}
-      </div>
-      <span className={`text-[10px] font-medium mt-1 transition-all ${currentView === view ? 'font-bold' : 'font-medium'}`}>{label}</span>
-    </button>
-  );
+  const activeDestination = currentView === 'revenue-calendar' ? 'dashboard'
+    : currentView === 'editor' ? 'list' : currentView;
 
   return (
-    <div className="min-h-screen font-sans text-text-main flex flex-col selection:bg-primary/20">
-      {cloud && (cloud.loading || cloud.viewLoading || cloud.saving || cloud.error || cloud.saved || cloud.offline) && (
-        <div className="fixed top-2 right-2 left-2 sm:left-auto z-[110] rounded-xl border border-gray-200 bg-white px-4 py-2 shadow-card text-sm">
-          {cloud.error ? <span role="alert">{cloud.error}</span> : (
-            <span role="status">{cloud.offline ? cloud.viewLoading || !cloud.ready
-              ? 'Mất kết nối. Cần kết nối mạng để tải dữ liệu.'
-              : 'Mất kết nối. Đang hiển thị dữ liệu đã xác nhận.'
-              : cloud.loading || cloud.viewLoading ? 'Đang tải dữ liệu…' : cloud.saving ? 'Đang lưu…' : 'Đã lưu.'}</span>
-          )}
-          {cloud.error && <button type="button" disabled={cloud.loading || cloud.saving}
-            onClick={() => void cloud.reload()} className="ml-2 font-semibold text-primary">Tải lại</button>}
-        </div>
-      )}
+    <div className="app-shell min-h-screen font-sans text-text-main selection:bg-primary/20">
       {/* Shop Name Edit Modal */}
       {isEditingShopName && (
-        <div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-          <div className="bg-white p-6 rounded-3xl shadow-floating w-full max-w-sm">
+        <div className="fixed inset-0 bg-overlay-soft/20 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
+          <div className="bg-surface p-6 rounded-3xl shadow-floating w-full max-w-sm">
             <h2 className="text-xl font-bold text-text-main mb-4">Đổi Tên Tiệm</h2>
             <form onSubmit={saveShopName} className="space-y-4">
               <div>
@@ -580,7 +552,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
                   type="text" 
                   value={tempShopName}
                   onChange={(e) => setTempShopName(e.target.value)}
-                  className="w-full px-4 py-3 border border-gray-100 rounded-2xl focus:outline-none focus:ring-2 focus:ring-primary/50 bg-gray-50 text-text-main placeholder-gray-400"
+                  className="w-full px-4 py-3 border border-control rounded-2xl focus:outline-none focus:ring-2 focus:ring-primary/50 bg-background text-text-main placeholder-muted-strong"
                   placeholder="Nhập tên tiệm của bạn"
                   autoFocus
                 />
@@ -589,13 +561,13 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
                 <button 
                   type="button" 
                   onClick={() => setIsEditingShopName(false)}
-                  className="px-5 py-2.5 text-sm font-semibold text-text-main bg-gray-100 rounded-2xl hover:bg-gray-200 transition-colors"
+                  className="px-5 py-2.5 text-sm font-semibold text-text-main bg-secondary rounded-2xl hover:bg-secondary-hover active:bg-secondary-pressed transition-colors"
                 >
                   Hủy
                 </button>
                 <button 
                   type="submit" 
-                  className="px-5 py-2.5 text-sm font-semibold text-white bg-primary rounded-2xl hover:bg-primary-hover shadow-lg shadow-primary/30 transition-all"
+                  className="px-5 py-2.5 text-sm font-semibold text-on-primary bg-primary rounded-2xl hover:bg-primary-hover active:bg-primary-pressed shadow-lg shadow-primary/30 transition-all"
                 >
                   Lưu
                 </button>
@@ -607,8 +579,8 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 
       {/* Theme Selection Modal */}
       {isThemeModalOpen && (
-        <div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-          <div className="bg-white p-6 rounded-3xl shadow-floating w-full max-w-sm">
+        <div className="fixed inset-0 bg-overlay-soft/20 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
+          <div className="bg-surface p-6 rounded-3xl shadow-floating w-full max-w-sm">
              <h2 className="text-xl font-bold text-text-main mb-4">Chọn Giao Diện Hóa Đơn</h2>
              <div className="grid grid-cols-1 gap-3">
                {themes.map(theme => (
@@ -616,7 +588,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
                    key={theme.id}
                    onClick={() => handleSelectTheme(theme.id)}
                    className={`flex items-center p-3 rounded-2xl border-2 transition-all ${
-                     billTheme === theme.id ? 'border-primary bg-pink-50' : 'border-transparent hover:bg-gray-50'
+                     billTheme === theme.id ? 'border-primary bg-selected' : 'border-transparent hover:bg-background'
                    }`}
                  >
                    <div className={`w-8 h-8 rounded-full border ${theme.color} mr-3 shadow-sm`}></div>
@@ -629,7 +601,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
              <div className="mt-6 text-right">
                 <button 
                   onClick={() => setIsThemeModalOpen(false)}
-                  className="px-5 py-2.5 text-sm font-semibold text-text-main bg-gray-100 rounded-2xl hover:bg-gray-200 transition-colors"
+                  className="px-5 py-2.5 text-sm font-semibold text-text-main bg-secondary rounded-2xl hover:bg-secondary-hover active:bg-secondary-pressed transition-colors"
                 >
                   Đóng
                 </button>
@@ -640,24 +612,24 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 
       {/* Booking Due Notification Popup */}
       {currentDueBooking && !showDeleteConfirmForDue && (
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[110] p-4 animate-in fade-in duration-300">
-              <div className="bg-white p-6 rounded-3xl shadow-floating w-full max-w-sm border-2 border-primary/20 relative">
-                  <div className="absolute -top-10 left-1/2 transform -translate-x-1/2 w-20 h-20 bg-white rounded-full p-2 shadow-lg">
-                      <div className="w-full h-full bg-pink-100 rounded-full flex items-center justify-center animate-bounce-short">
+          <div className="fixed inset-0 bg-overlay/60 backdrop-blur-sm flex items-center justify-center z-[110] p-4 animate-in fade-in duration-300">
+              <div className="bg-surface p-6 rounded-3xl shadow-floating w-full max-w-sm border-2 border-primary/20 relative">
+                  <div className="absolute -top-10 left-1/2 transform -translate-x-1/2 w-20 h-20 bg-surface rounded-full p-2 shadow-lg">
+                      <div className="w-full h-full bg-selected rounded-full flex items-center justify-center animate-bounce-short">
                           <BellIcon className="w-8 h-8 text-primary" />
                       </div>
                   </div>
                   
                   <div className="mt-8 text-center">
                       <h3 className="text-xl font-bold text-text-main">Nhắc Hẹn</h3>
-                      <p className="text-gray-500 mt-2 text-sm">
+                      <p className="text-muted-strong mt-2 text-sm">
                           Lịch hẹn của <strong className="text-primary text-base">{currentDueBooking.customerName}</strong>
                       </p>
                       <p className="font-semibold text-text-main text-lg mt-1">
                           {formatSpecificDateTime(currentDueBooking.date)}
                       </p>
                       {dueBookingQueue.length > 1 && (
-                          <p className="text-xs text-gray-400 mt-2">
+                          <p className="text-xs text-icon mt-2">
                               (Còn {dueBookingQueue.length - 1} thông báo khác)
                           </p>
                       )}
@@ -667,21 +639,21 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
                       <div className="mt-8 flex flex-col gap-3">
                           <button 
                               onClick={confirmDueBooking}
-                              className="w-full py-3 bg-primary text-white rounded-2xl font-bold hover:bg-primary-hover shadow-lg shadow-primary/30 flex items-center justify-center gap-2"
+                              className="w-full py-3 bg-primary text-on-primary rounded-2xl font-bold hover:bg-primary-hover active:bg-primary-pressed shadow-lg shadow-primary/30 flex items-center justify-center gap-2"
                           >
                               <ArrowRightOnRectangleIcon className="w-5 h-5"/>
                               Chuyển sang hóa đơn
                           </button>
                           <button 
                               onClick={openSnoozeOptions}
-                              className="w-full py-3 bg-white border-2 border-gray-100 text-text-main rounded-2xl font-bold hover:bg-gray-50 flex items-center justify-center gap-2"
+                              className="w-full py-3 bg-surface border-2 border-border text-text-main rounded-2xl font-bold hover:bg-background flex items-center justify-center gap-2"
                           >
-                              <CheckIcon className="w-5 h-5 text-gray-400"/>
+                              <CheckIcon className="w-5 h-5 text-icon"/>
                               Giữ lịch hẹn
                           </button>
                           <button 
                               onClick={() => setShowDeleteConfirmForDue(true)}
-                              className="w-full py-3 bg-white text-red-500 rounded-2xl font-bold hover:bg-red-50 flex items-center justify-center gap-2"
+                              className="w-full py-3 bg-surface text-error rounded-2xl font-bold hover:bg-error-surface flex items-center justify-center gap-2"
                           >
                               <TrashIcon className="w-5 h-5"/>
                               Xóa lịch hẹn
@@ -695,7 +667,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
                                    <button
                                       key={mins}
                                       onClick={() => setSnoozeDuration(mins)}
-                                      className={`py-2 rounded-xl border-2 font-bold transition-all ${snoozeDuration === mins ? 'border-primary bg-pink-50 text-primary' : 'border-gray-100 bg-white text-gray-500 hover:bg-gray-50'}`}
+                                      className={`py-2 rounded-xl border-2 font-bold transition-all ${snoozeDuration === mins ? 'border-primary bg-primary-light text-primary' : 'border-border bg-surface text-muted-strong hover:bg-background'}`}
                                    >
                                        {mins} phút
                                    </button>
@@ -704,14 +676,14 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
                            <div className="flex gap-3">
                                 <button 
                                     onClick={cancelSnooze}
-                                    className="flex-1 py-3 bg-gray-100 text-text-main rounded-2xl font-bold hover:bg-gray-200"
+                                    className="flex-1 py-3 bg-secondary text-text-main rounded-2xl font-bold hover:bg-secondary-hover active:bg-secondary-pressed"
                                 >
                                     Hủy
                                 </button>
                                 <button 
                                     onClick={confirmSnooze}
                                     disabled={!snoozeDuration}
-                                    className={`flex-1 py-3 rounded-2xl font-bold text-white transition-all shadow-lg ${snoozeDuration ? 'bg-primary hover:bg-primary-hover shadow-primary/30' : 'bg-gray-300 cursor-not-allowed'}`}
+                                    className={`flex-1 py-3 rounded-2xl font-bold transition-all shadow-lg ${snoozeDuration ? 'bg-primary text-on-primary hover:bg-primary-hover active:bg-primary-pressed shadow-primary/30' : 'bg-disabled text-on-disabled cursor-not-allowed'}`}
                                 >
                                     Xác nhận
                                 </button>
@@ -724,8 +696,8 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 
       {/* Delete Confirmation for Notification */}
       {showDeleteConfirmForDue && (
-           <div className="fixed inset-0 bg-black/60 z-[120] flex items-center justify-center p-4">
-                <div className="bg-white w-full max-w-sm rounded-3xl shadow-floating p-6">
+           <div className="fixed inset-0 bg-overlay/60 z-[120] flex items-center justify-center p-4">
+                <div className="bg-surface w-full max-w-sm rounded-3xl shadow-floating p-6">
                     <h3 className="text-xl font-bold text-text-main mb-2">Xác nhận xóa</h3>
                     <p className="text-text-light mb-6">
                         Bạn có chắc chắn muốn xóa lịch hẹn này không?
@@ -733,13 +705,13 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
                     <div className="flex justify-end gap-3">
                         <button 
                             onClick={() => setShowDeleteConfirmForDue(false)} 
-                            className="px-5 py-2.5 bg-gray-100 text-text-main rounded-2xl font-bold hover:bg-gray-200 transition-colors"
+                            className="px-5 py-2.5 bg-secondary text-text-main rounded-2xl font-bold hover:bg-secondary-hover active:bg-secondary-pressed transition-colors"
                         >
                             Hủy
                         </button>
                         <button 
                             onClick={deleteDueBooking} 
-                            className="px-5 py-2.5 bg-red-500 text-white rounded-2xl font-bold hover:bg-red-600 transition-colors shadow-lg shadow-red-500/30"
+                            className="px-5 py-2.5 bg-error text-on-primary rounded-2xl font-bold hover:bg-error-hover transition-colors shadow-lg shadow-error/30"
                         >
                             Xóa
                         </button>
@@ -748,93 +720,123 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
             </div>
       )}
 
-      {/* Spacer to prevent content overlap with fixed header */}
-      <div className="h-20 sm:h-24 w-full bg-transparent"></div>
-
-      <header className={`px-4 sm:px-6 py-4 fixed top-0 left-0 right-0 z-40 transition-transform duration-300 ${isNavVisible ? 'translate-y-0' : '-translate-y-full'}`}>
-        <div className="bg-white/70 backdrop-blur-lg border border-white/40 shadow-card rounded-3xl px-5 py-3 max-w-7xl mx-auto flex justify-between items-center">
-            <button 
-                onClick={openShopNameEditor}
-                className="group flex items-center gap-3 text-xl sm:text-2xl font-bold text-text-main transition-colors focus:outline-none truncate max-w-[200px]"
-                title="Nhấp để đổi tên"
-            >
-              <span className="truncate tracking-tight">{shopName}</span>
+      <aside className={currentView === 'editor' ? 'app-navigation app-navigation--editing' : 'app-navigation'}>
+        <button type="button" onClick={openShopNameEditor} className="app-rail-brand" title="Đổi tên tiệm">
+          <span className="block break-words">{shopName}</span>
+        </button>
+        <nav aria-label="Điều hướng chính" className="app-destinations">
+          {workspaceNavigation.map(({ view, label, Icon }) => (
+            <button key={view} type="button" onClick={() => setCurrentView(view)}
+              aria-current={activeDestination === view ? 'page' : undefined} className="app-destination">
+              <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span>{label}</span>
             </button>
-            
-            <div className="flex items-center gap-4">
-              <div ref={settingsMenuRef} className="relative">
-                <button 
-                  onClick={() => setIsSettingsMenuOpen(prev => !prev)}
-                  className="p-2.5 rounded-full text-text-light hover:text-primary hover:bg-pink-50 transition-all"
-                  aria-label="Cài đặt"
-                  title="Cài đặt"
-                >
-                  <Cog6ToothIcon className="w-6 h-6" />
-                </button>
-                {isSettingsMenuOpen && (
-                  <div className="absolute right-0 mt-3 w-64 bg-white rounded-3xl shadow-floating z-20 overflow-hidden ring-1 ring-black/5 animate-in fade-in slide-in-from-top-2 duration-200">
-                    <div className="p-2">
-                      <div className="px-3 py-2 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                        Dữ liệu
-                      </div>
-                      <button 
-                        onClick={handleDownloadData}
-                        className="w-full text-left flex items-center gap-3 px-3 py-2.5 text-sm text-text-main rounded-2xl hover:bg-gray-50 transition-colors"
-                      >
-                        <CloudArrowDownIcon className="w-5 h-5 text-primary" />
-                        <span>Sao lưu dữ liệu</span>
-                      </button>
-                      
-                      <div className="border-t border-gray-100 my-2"></div>
-                      
-                      <div className="px-3 py-2 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                        Giao diện
-                      </div>
-                      <button
-                        onClick={() => {
-                            editShopVersion.current = cloud?.settingsVersion ?? null;
-                            setIsThemeModalOpen(true);
-                            setIsSettingsMenuOpen(false);
-                        }}
-                         className="w-full text-left flex items-center gap-3 px-3 py-2.5 text-sm text-text-main rounded-2xl hover:bg-gray-50 transition-colors"
-                      >
-                        <SwatchIcon className="w-5 h-5 text-primary" />
-                        <span>Mẫu Hóa Đơn</span>
-                      </button>
-                      <div className="border-t border-gray-100 my-2"></div>
-                      <button
-                        onClick={() => {
-                          setIsSettingsMenuOpen(false);
-                          onOpenAccount();
-                        }}
-                        className="w-full text-left flex items-center gap-3 px-3 py-2.5 text-sm text-text-main rounded-2xl hover:bg-gray-50 transition-colors"
-                      >
-                        <UsersIcon className="w-5 h-5 text-primary" />
-                        <span>Tài khoản</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-        </div>
-      </header>
-      
-      <main className="flex-grow p-4 sm:p-6 pb-28" aria-busy={cloud?.loading || cloud?.viewLoading || cloud?.saving || undefined}>
-        <div className={`max-w-7xl mx-auto${cloud?.viewLoading ? ' invisible' : ''}`}>
-         {(!cloud || cloud.ready) && renderView()}
-        </div>
-      </main>
+          ))}
+        </nav>
+      </aside>
 
-      <div className={`fixed bottom-0 left-0 right-0 z-50 pb-safe pointer-events-none flex justify-center transition-transform duration-300 ${isNavVisible ? 'translate-y-0' : 'translate-y-full'}`}>
-          <div className="p-4 w-full max-w-lg flex justify-center pointer-events-auto">
-             <div className="bg-white/60 backdrop-blur-xl border border-white/50 shadow-floating rounded-3xl px-6 py-2.5 w-full flex justify-between items-center">
-                <NavItem view="dashboard" label="Tổng Quan" icon={<HomeIcon className="w-6 h-6" />} />
-                <NavItem view="list" label="Hóa Đơn" icon={<ListBulletIcon className="w-6 h-6" />} />
-                <NavItem view="services" label="Dịch Vụ" icon={<TagIcon className="w-6 h-6" />} />
-                <NavItem view="customers" label="Khách Hàng" icon={<UsersIcon className="w-6 h-6" />} />
-             </div>
+      <div className="app-workspace">
+        <div className="app-toolbar">
+          <button type="button" onClick={openShopNameEditor} title="Đổi tên tiệm"
+            className="min-w-0 min-h-11 text-left text-base font-bold tracking-tight truncate lg:hidden">
+            {shopName}
+          </button>
+          <div ref={settingsMenuRef} className="relative">
+            <button
+              onClick={() => setIsSettingsMenuOpen(prev => !prev)}
+              className="flex min-h-11 items-center gap-2 rounded-xl px-2.5 sm:px-3 text-sm font-semibold hover:text-primary hover:bg-selected transition-colors"
+              aria-expanded={isSettingsMenuOpen}
+              aria-label="Cài đặt"
+              title="Cài đặt"
+            >
+              <Cog6ToothIcon className="h-5 w-5 text-primary" />
+              <span>Cài đặt</span>
+            </button>
+            {isSettingsMenuOpen && (
+              <div className="absolute right-0 mt-2 w-64 bg-surface rounded-3xl shadow-floating z-20 overflow-hidden ring-1 ring-shade/5 animate-in fade-in slide-in-from-top-2 duration-200">
+                <div className="p-2">
+                  <div className="px-3 py-2 text-[10px] font-bold text-icon uppercase tracking-wider">
+                    Dữ liệu
+                  </div>
+                  <button
+                    onClick={handleDownloadData}
+                    className="w-full text-left flex items-center gap-3 px-3 py-2.5 text-sm text-text-main rounded-2xl hover:bg-background transition-colors"
+                  >
+                    <CloudArrowDownIcon className="w-5 h-5 text-primary" />
+                    <span>Sao lưu dữ liệu</span>
+                  </button>
+
+                  <div className="border-t border-border my-2"></div>
+
+                  <div className="px-3 py-2 text-[10px] font-bold text-icon uppercase tracking-wider">
+                    Giao diện
+                  </div>
+                  <button
+                    onClick={() => {
+                        editShopVersion.current = cloud?.settingsVersion ?? null;
+                        setIsThemeModalOpen(true);
+                        setIsSettingsMenuOpen(false);
+                    }}
+                     className="w-full text-left flex items-center gap-3 px-3 py-2.5 text-sm text-text-main rounded-2xl hover:bg-background transition-colors"
+                  >
+                    <SwatchIcon className="w-5 h-5 text-primary" />
+                    <span>Mẫu Hóa Đơn</span>
+                  </button>
+                  <div className="border-t border-border my-2"></div>
+                  <button
+                    onClick={() => {
+                      setIsSettingsMenuOpen(false);
+                      onOpenAccount();
+                    }}
+                    className="w-full text-left flex items-center gap-3 px-3 py-2.5 text-sm text-text-main rounded-2xl hover:bg-background transition-colors"
+                  >
+                    <UsersIcon className="w-5 h-5 text-primary" />
+                    <span>Tài khoản</span>
+                  </button>
+                  <p className="px-3 pt-2 pb-1 text-xs text-text-light">Phiên bản {appBuildId}</p>
+                </div>
+              </div>
+            )}
           </div>
+        </div>
+
+        <main className={currentView === 'editor' ? 'app-main app-main--editing' : 'app-main'}
+          aria-busy={cloud?.loading || cloud?.viewLoading || cloud?.saving || undefined}>
+          {cloud && (cloud.loading || cloud.viewLoading || cloud.checkingConnection || cloud.saving
+            || cloud.error || cloud.saved || cloud.offline || cloud.outcomeUnknown) && (
+            <div className={`mb-4 rounded-xl border border-border px-4 py-3 text-sm ${
+              cloud.saving ? 'bg-info-surface text-info' : cloud.saved ? 'bg-success-surface text-success'
+                : cloud.error && cloud.writeError !== 'unavailable' ? 'bg-error-surface text-error'
+                : cloud.offline || cloud.outcomeUnknown || cloud.writeError === 'unavailable' ? 'bg-warning-surface text-warning'
+                : 'bg-info-surface text-info'
+            }`}>
+              {cloud.saving ? <span role="status">Đang lưu…</span> : cloud.saved ? <span role="status">Đã lưu.</span> : cloud.error ? (
+                <span role="alert">{cloud.writeError === 'unavailable' ? 'Mất kết nối Firebase. Thay đổi chưa lưu.' : cloud.error}</span>
+              ) : (
+                <span role="status">{cloud.offline ? cloud.viewLoading || !cloud.ready
+                    ? 'Mất kết nối. Cần có mạng để tải phần dữ liệu còn thiếu.'
+                    : 'Mất kết nối. Đang xem dữ liệu đã tải.'
+                  : cloud.checkingConnection ? 'Đang kiểm tra kết nối…'
+                  : cloud.loading || cloud.viewLoading ? 'Đang tải dữ liệu…' : 'Có lượt lưu chưa rõ kết quả.'}</span>
+              )}
+              {cloud.outcomeUnknown && <button type="button" disabled={cloud.loading || cloud.saving}
+                onClick={() => void cloud.retryUnknown()} className="ml-2 font-semibold text-primary">Đối chiếu và thử lại</button>}
+              {cloud.inspectConflict && !cloud.conflictPreview && <button type="button" disabled={cloud.loading || cloud.saving}
+                onClick={() => void cloud.inspectConflict?.()} className="ml-2 font-semibold text-primary">Xem bản trên máy chủ</button>}
+              {!cloud.outcomeUnknown && !cloud.inspectConflict && (cloud.error || cloud.offline) && <button type="button" disabled={cloud.loading || cloud.saving}
+                onClick={() => void cloud.reload()} className="ml-2 font-semibold text-primary">Tải lại dữ liệu</button>}
+              {cloud.conflictPreview && <section aria-label="Dữ liệu trên máy chủ" className="mt-2 max-h-48 max-w-sm overflow-auto border-t pt-2">
+                <p className="font-semibold">Dữ liệu trên máy chủ</p>
+                {cloud.conflictPreview.map((line, index) => <p key={index} className="break-words">{line}</p>)}
+                <p className="mt-2 text-muted-strong">Bản nháp vẫn còn. Mở bản mới nhất để áp dụng lại thay đổi.</p>
+                <button type="button" onClick={cloud.closeConflictPreview} className="mt-1 font-semibold text-primary">Đóng</button>
+              </section>}
+            </div>
+          )}
+          <div className={cloud?.viewLoading ? 'invisible' : undefined}>
+            {(!cloud || cloud.ready) && renderView()}
+          </div>
+        </main>
       </div>
     </div>
   );

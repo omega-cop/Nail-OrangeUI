@@ -5,6 +5,7 @@ import { formatCurrency } from '../utils/dateUtils';
 import type { ActionResult } from '../hooks/useCloudWorkspace';
 import { observedVersion } from '../lib/data/observedVersion';
 import type { Revision } from '../lib/data/firestoreRepositoryV2';
+import { useSessionDraft } from '../hooks/useSessionDraft';
 
 interface ServiceManagerProps {
   services: PredefinedService[];
@@ -65,9 +66,13 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
 
   // Category Form
   const [cName, setCName] = useState('');
+  const [serviceDirty, setServiceDirty] = useState(false);
+  useSessionDraft(isServiceModalOpen && serviceDirty, isServiceModalOpen);
+  useSessionDraft(isCategoryModalOpen && cName !== (editingCategory?.name ?? ''), isCategoryModalOpen);
 
   // --- Handlers for Service ---
   const openAddService = () => {
+      setServiceDirty(false);
       setEditingService(null);
       setSName('');
       setSPrice(0);
@@ -79,6 +84,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
   };
 
   const openEditService = (service: PredefinedService) => {
+      setServiceDirty(false);
       setEditingService(service);
       setSName(service.name);
       setSPrice(service.price || 0);
@@ -102,6 +108,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
   };
 
   const handleRemoveVariant = (id: string) => {
+      setServiceDirty(true);
       setSVariants(sVariants.filter(v => v.id !== id));
   };
 
@@ -247,7 +254,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
         </div>
         <button
             onClick={activeTab === 'services' ? openAddService : openAddCategory}
-            className="flex items-center gap-2 px-3 py-2 sm:px-4 bg-primary text-white rounded-lg shadow-sm hover:bg-primary-hover transition-colors font-semibold text-sm sm:text-base"
+            className="flex items-center gap-2 px-3 py-2 sm:px-4 bg-primary text-on-primary rounded-lg shadow-sm hover:bg-primary-hover active:bg-primary-pressed transition-colors font-semibold text-sm sm:text-base"
         >
             <PlusIcon className="w-5 h-5" />
             <span className="hidden sm:inline">Thêm {activeTab === 'services' ? 'Dịch Vụ' : 'Loại'}</span>
@@ -259,13 +266,13 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
       <div className="flex space-x-2 mb-6 bg-secondary/50 p-1 rounded-lg w-fit">
           <button
             onClick={() => setActiveTab('services')}
-            className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'services' ? 'bg-white text-primary shadow-sm' : 'text-text-light hover:text-text-main'}`}
+            className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'services' ? 'bg-surface text-primary shadow-sm' : 'text-text-light hover:text-text-main'}`}
           >
             Danh Sách Dịch Vụ
           </button>
           <button
             onClick={() => setActiveTab('categories')}
-            className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'categories' ? 'bg-white text-primary shadow-sm' : 'text-text-light hover:text-text-main'}`}
+            className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'categories' ? 'bg-surface text-primary shadow-sm' : 'text-text-light hover:text-text-main'}`}
           >
             Loại Dịch Vụ
           </button>
@@ -278,7 +285,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
             <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
                 <button 
                     onClick={() => setFilterCategory('all')}
-                    className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors border ${filterCategory === 'all' ? 'bg-primary text-white border-primary' : 'bg-surface text-text-main border-secondary hover:bg-secondary'}`}
+                    className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors border ${filterCategory === 'all' ? 'bg-primary text-on-primary border-primary' : 'bg-surface text-text-main border-secondary hover:bg-secondary-hover active:bg-secondary-pressed'}`}
                 >
                     Tất cả
                 </button>
@@ -287,7 +294,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                     <button 
                         key={cat.id} 
                         onClick={() => setFilterCategory(cat.id)}
-                        className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors border ${filterCategory === cat.id ? 'bg-primary text-white border-primary' : 'bg-surface text-text-main border-secondary hover:bg-secondary'}`}
+                        className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors border ${filterCategory === cat.id ? 'bg-primary text-on-primary border-primary' : 'bg-surface text-text-main border-secondary hover:bg-secondary-hover active:bg-secondary-pressed'}`}
                     >
                         {cat.name}
                     </button>
@@ -295,7 +302,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                  {/* Optional: Button for services without category */}
                  <button 
                     onClick={() => setFilterCategory('uncategorized')}
-                    className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors border ${filterCategory === 'uncategorized' ? 'bg-primary text-white border-primary' : 'bg-surface text-text-main border-secondary hover:bg-secondary'}`}
+                    className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors border ${filterCategory === 'uncategorized' ? 'bg-primary text-on-primary border-primary' : 'bg-surface text-text-main border-secondary hover:bg-secondary-hover active:bg-secondary-pressed'}`}
                 >
                     Khác
                 </button>
@@ -317,15 +324,15 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                                     <p className="text-xs text-text-light mt-0.5">{catName}</p>
                                     <div className="flex flex-wrap items-center gap-2 mt-1">
                                         <p className="text-primary font-semibold">{displayPrice}</p>
-                                        {service.allowQuantity && <span className="text-[10px] px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded-full font-medium whitespace-nowrap">Đa số lượng</span>}
-                                        {service.priceType === 'variable' && <span className="text-[10px] px-2 py-0.5 bg-pink-50 text-primary rounded-full font-medium whitespace-nowrap">Giá tùy chọn</span>}
+                                        {service.allowQuantity && <span className="text-[10px] px-2 py-0.5 bg-info-surface text-info rounded-full font-medium whitespace-nowrap">Đa số lượng</span>}
+                                        {service.priceType === 'variable' && <span className="text-[10px] px-2 py-0.5 bg-primary-light text-primary rounded-full font-medium whitespace-nowrap">Giá tùy chọn</span>}
                                     </div>
                                 </div>
                                 <div className="flex items-center space-x-1 shrink-0">
-                                    <button onClick={() => openEditService(service)} className="p-2 text-text-light hover:text-primary transition-colors rounded-full hover:bg-secondary">
+                                    <button onClick={() => openEditService(service)} className="p-2 text-text-light hover:text-primary transition-colors rounded-full hover:bg-secondary-hover active:bg-secondary-pressed">
                                         <PencilIcon className="w-5 h-5" />
                                     </button>
-                                    <button onClick={() => confirmDeleteService(service.id)} className="p-2 text-text-light hover:text-red-500 transition-colors rounded-full hover:bg-secondary">
+                                    <button onClick={() => confirmDeleteService(service.id)} className="p-2 text-text-light hover:text-error transition-colors rounded-full hover:bg-secondary-hover active:bg-secondary-pressed">
                                         <TrashIcon className="w-5 h-5" />
                                     </button>
                                 </div>
@@ -360,15 +367,15 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                                 <td className="p-4 text-text-light text-sm">{catName}</td>
                                 <td className="p-4 text-right font-medium text-text-main">{displayPrice}</td>
                                 <td className="p-4 text-center space-x-2">
-                                    {service.allowQuantity && <span className="text-xs px-2 py-1 bg-indigo-50 text-indigo-600 rounded-full font-medium">Đa số lượng</span>}
-                                    {service.priceType === 'variable' && <span className="text-xs px-2 py-1 bg-pink-50 text-primary rounded-full font-medium">Giá tùy chọn</span>}
+                                    {service.allowQuantity && <span className="text-xs px-2 py-1 bg-info-surface text-info rounded-full font-medium">Đa số lượng</span>}
+                                    {service.priceType === 'variable' && <span className="text-xs px-2 py-1 bg-primary-light text-primary rounded-full font-medium">Giá tùy chọn</span>}
                                 </td>
                                 <td className="p-4">
                                     <div className="flex justify-center space-x-2">
-                                        <button onClick={() => openEditService(service)} className="p-2 text-text-light hover:text-primary transition-colors rounded-full hover:bg-secondary">
+                                        <button onClick={() => openEditService(service)} className="p-2 text-text-light hover:text-primary transition-colors rounded-full hover:bg-secondary-hover active:bg-secondary-pressed">
                                             <PencilIcon className="w-5 h-5" />
                                         </button>
-                                        <button onClick={() => confirmDeleteService(service.id)} className="p-2 text-text-light hover:text-red-500 transition-colors rounded-full hover:bg-secondary">
+                                        <button onClick={() => confirmDeleteService(service.id)} className="p-2 text-text-light hover:text-error transition-colors rounded-full hover:bg-secondary-hover active:bg-secondary-pressed">
                                             <TrashIcon className="w-5 h-5" />
                                         </button>
                                     </div>
@@ -403,16 +410,16 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                         onDragOver={(e) => e.preventDefault()}
                     >
                         <div className="flex items-center gap-3">
-                            <div className="cursor-move text-gray-400">
+                            <div className="cursor-move text-icon">
                                 <Bars2Icon className="w-5 h-5" />
                             </div>
                             <div className="font-medium text-text-main">{category.name}</div>
                         </div>
                         <div className="flex items-center space-x-1 shrink-0">
-                            <button onClick={() => openEditCategory(category)} className="p-2 text-text-light hover:text-primary transition-colors rounded-full hover:bg-secondary">
+                            <button onClick={() => openEditCategory(category)} className="p-2 text-text-light hover:text-primary transition-colors rounded-full hover:bg-secondary-hover active:bg-secondary-pressed">
                                 <PencilIcon className="w-5 h-5" />
                             </button>
-                            <button onClick={() => confirmDeleteCategory(category.id)} className="p-2 text-text-light hover:text-red-500 transition-colors rounded-full hover:bg-secondary">
+                            <button onClick={() => confirmDeleteCategory(category.id)} className="p-2 text-text-light hover:text-error transition-colors rounded-full hover:bg-secondary-hover active:bg-secondary-pressed">
                                 <TrashIcon className="w-5 h-5" />
                             </button>
                         </div>
@@ -443,16 +450,16 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                                 onDragEnd={handleDragEnd}
                                 onDragOver={(e) => e.preventDefault()}
                             >
-                                <td className="p-4 text-center text-gray-400">
+                                <td className="p-4 text-center text-icon">
                                      <Bars2Icon className="w-5 h-5 mx-auto" />
                                 </td>
                                 <td className="p-4 text-text-main font-medium">{category.name}</td>
                                 <td className="p-4">
                                     <div className="flex justify-center space-x-2">
-                                        <button onClick={() => openEditCategory(category)} className="p-2 text-text-light hover:text-primary transition-colors rounded-full hover:bg-secondary">
+                                        <button onClick={() => openEditCategory(category)} className="p-2 text-text-light hover:text-primary transition-colors rounded-full hover:bg-secondary-hover active:bg-secondary-pressed">
                                             <PencilIcon className="w-5 h-5" />
                                         </button>
-                                        <button onClick={() => confirmDeleteCategory(category.id)} className="p-2 text-text-light hover:text-red-500 transition-colors rounded-full hover:bg-secondary">
+                                        <button onClick={() => confirmDeleteCategory(category.id)} className="p-2 text-text-light hover:text-error transition-colors rounded-full hover:bg-secondary-hover active:bg-secondary-pressed">
                                             <TrashIcon className="w-5 h-5" />
                                         </button>
                                     </div>
@@ -473,21 +480,22 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
 
       {/* Service Modal */}
       {isServiceModalOpen && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60] p-4">
+        <div className="fixed inset-0 bg-overlay/60 flex items-center justify-center z-[60] p-4">
             {/* Added max-h-[calc(100dvh-5rem)] to prevent overlap with bottom menu */}
             <div className="bg-surface w-full max-w-md rounded-lg shadow-xl overflow-hidden max-h-[calc(100dvh-5rem)] flex flex-col">
                 <div className="px-6 py-4 border-b border-secondary flex justify-between items-center shrink-0">
                     <h3 className="text-lg font-bold text-text-main">{editingService ? 'Chỉnh Sửa Dịch Vụ' : 'Thêm Dịch Vụ Mới'}</h3>
                     <button onClick={() => setIsServiceModalOpen(false)} className="text-text-light hover:text-text-main">&times;</button>
                 </div>
-                <form onSubmit={handleSaveService} className="p-6 space-y-4 overflow-y-auto flex-grow">
+                <form onSubmit={handleSaveService} onChangeCapture={() => setServiceDirty(true)}
+                  className="p-6 space-y-4 overflow-y-auto flex-grow">
                     <div>
                         <label className="block text-sm font-medium text-text-main mb-1">Tên Dịch Vụ</label>
-                        <input type="text" value={sName} onChange={e => setSName(e.target.value)} required className="w-full px-3 py-2 bg-secondary rounded-lg focus:ring-2 focus:ring-primary/50 outline-none text-text-main" placeholder="VD: Sơn Gel" />
+                        <input type="text" value={sName} onChange={e => setSName(e.target.value)} required className="w-full px-3 py-2 field-edge bg-secondary rounded-lg focus:ring-2 focus:ring-primary/50 outline-none text-text-main" placeholder="VD: Sơn Gel" />
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-text-main mb-1">Loại Dịch Vụ</label>
-                        <select value={sCategoryId} onChange={e => setSCategoryId(e.target.value)} className="w-full px-3 py-2 bg-secondary rounded-lg focus:ring-2 focus:ring-primary/50 outline-none text-text-main">
+                        <select value={sCategoryId} onChange={e => setSCategoryId(e.target.value)} className="w-full px-3 py-2 field-edge bg-secondary rounded-lg focus:ring-2 focus:ring-primary/50 outline-none text-text-main">
                             <option value="">-- Chọn loại --</option>
                             {localCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                         </select>
@@ -504,7 +512,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                                     value="fixed" 
                                     checked={sPriceType === 'fixed'} 
                                     onChange={() => setSPriceType('fixed')}
-                                    className="w-4 h-4 text-primary focus:ring-primary"
+                                    className="w-4 h-4 accent-primary focus:ring-primary"
                                 />
                                 <span className="ml-2 text-text-main">Giá cố định</span>
                             </label>
@@ -515,7 +523,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                                     value="variable" 
                                     checked={sPriceType === 'variable'} 
                                     onChange={() => setSPriceType('variable')}
-                                    className="w-4 h-4 text-primary focus:ring-primary"
+                                    className="w-4 h-4 accent-primary focus:ring-primary"
                                 />
                                 <span className="ml-2 text-text-main">Giá tùy chọn</span>
                             </label>
@@ -525,19 +533,19 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                     {sPriceType === 'fixed' ? (
                         <div>
                             <label className="block text-sm font-medium text-text-main mb-1">Giá</label>
-                            <input type="number" value={sPrice || ''} onChange={e => setSPrice(parseFloat(e.target.value) || 0)} className="w-full px-3 py-2 bg-secondary rounded-lg focus:ring-2 focus:ring-primary/50 outline-none text-text-main" placeholder="0" />
+                            <input type="number" value={sPrice || ''} onChange={e => setSPrice(parseFloat(e.target.value) || 0)} className="w-full px-3 py-2 field-edge bg-secondary rounded-lg focus:ring-2 focus:ring-primary/50 outline-none text-text-main" placeholder="0" />
                         </div>
                     ) : (
                         <div className="space-y-3 bg-secondary/20 p-3 rounded-lg border border-secondary">
                             <label className="block text-sm font-medium text-text-main">Danh sách mức giá</label>
                             <div className="space-y-2 max-h-40 overflow-y-auto">
                                 {sVariants.map((variant, index) => (
-                                    <div key={variant.id} className="flex justify-between items-center bg-white p-2 rounded-md border border-secondary shadow-sm">
+                                    <div key={variant.id} className="flex justify-between items-center bg-surface p-2 rounded-md border border-secondary shadow-sm">
                                         <div>
                                             <p className="text-sm font-medium text-text-main">{variant.name}</p>
                                             <p className="text-xs text-primary font-semibold">{formatCurrency(variant.price)}</p>
                                         </div>
-                                        <button type="button" onClick={() => handleRemoveVariant(variant.id)} className="text-text-light hover:text-red-500">
+                                        <button type="button" onClick={() => handleRemoveVariant(variant.id)} className="text-text-light hover:text-error">
                                             <TrashIcon className="w-4 h-4" />
                                         </button>
                                     </div>
@@ -545,10 +553,10 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                             </div>
                             <div className="flex gap-2 items-end">
                                 <div className="flex-grow">
-                                    <input type="text" value={tempVariantName} onChange={e => setTempVariantName(e.target.value)} className="w-full px-2 py-1 text-sm bg-white border border-secondary rounded mb-1 outline-none" placeholder="Tên (VD: Móng ngắn)" />
-                                    <input type="number" value={tempVariantPrice || ''} onChange={e => setTempVariantPrice(parseFloat(e.target.value) || 0)} className="w-full px-2 py-1 text-sm bg-white border border-secondary rounded outline-none" placeholder="Giá" />
+                                    <input type="text" value={tempVariantName} onChange={e => setTempVariantName(e.target.value)} className="w-full px-2 py-1 text-sm bg-surface border border-control rounded mb-1 outline-none" placeholder="Tên (VD: Móng ngắn)" />
+                                    <input type="number" value={tempVariantPrice || ''} onChange={e => setTempVariantPrice(parseFloat(e.target.value) || 0)} className="w-full px-2 py-1 text-sm bg-surface border border-control rounded outline-none" placeholder="Giá" />
                                 </div>
-                                <button type="button" onClick={handleAddVariant} className="px-3 py-2 bg-primary text-white rounded-md text-sm hover:bg-primary-hover mb-[2px]">Thêm</button>
+                                <button type="button" onClick={handleAddVariant} className="px-3 py-2 bg-primary text-on-primary rounded-md text-sm hover:bg-primary-hover active:bg-primary-pressed mb-[2px]">Thêm</button>
                             </div>
                         </div>
                     )}
@@ -557,7 +565,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                         <label className="relative inline-flex items-center cursor-pointer group">
                             <div className="relative">
                                 <input type="checkbox" checked={sAllowQuantity} onChange={(e) => setSAllowQuantity(e.target.checked)} className="sr-only peer" />
-                                <div className="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary/30 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary shrink-0"></div>
+                                <div className="relative w-11 h-6 bg-control peer-focus-visible:ring-2 peer-focus-visible:ring-focus peer-focus-visible:ring-offset-2 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-surface after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-surface after:border-control after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary shrink-0"></div>
                             </div>
                             <div className="ml-3 flex flex-col">
                                 <span className="text-sm font-medium text-text-main">Cho phép nhập số lượng</span>
@@ -568,7 +576,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                 </form>
                 <div className="flex justify-end gap-3 p-6 border-t border-secondary bg-surface shrink-0">
                     <button type="button" onClick={() => setIsServiceModalOpen(false)} className="px-4 py-2 bg-secondary text-text-main rounded-lg font-medium hover:bg-secondary/80">Hủy</button>
-                    <button onClick={handleSaveService} disabled={saving} className="px-4 py-2 bg-primary text-white rounded-lg font-medium hover:bg-primary-hover disabled:opacity-60">Lưu</button>
+                    <button onClick={handleSaveService} disabled={saving} className="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary-hover active:bg-primary-pressed disabled:opacity-60">Lưu</button>
                 </div>
             </div>
         </div>
@@ -576,7 +584,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
 
       {/* Category Modal */}
       {isCategoryModalOpen && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60] p-4">
+        <div className="fixed inset-0 bg-overlay/60 flex items-center justify-center z-[60] p-4">
             {/* Added max-h-[calc(100dvh-5rem)] to prevent overlap with bottom menu */}
             <div className="bg-surface w-full max-w-sm rounded-lg shadow-xl overflow-hidden max-h-[calc(100dvh-5rem)] flex flex-col">
                 <div className="px-6 py-4 border-b border-secondary">
@@ -585,11 +593,11 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                 <form onSubmit={handleSaveCategory} className="p-6 space-y-4 overflow-y-auto">
                     <div>
                         <label className="block text-sm font-medium text-text-main mb-1">Tên Loại</label>
-                        <input type="text" value={cName} onChange={e => setCName(e.target.value)} required className="w-full px-3 py-2 bg-secondary rounded-lg focus:ring-2 focus:ring-primary/50 outline-none text-text-main" placeholder="VD: Chăm Sóc Móng" />
+                        <input type="text" value={cName} onChange={e => setCName(e.target.value)} required className="w-full px-3 py-2 field-edge bg-secondary rounded-lg focus:ring-2 focus:ring-primary/50 outline-none text-text-main" placeholder="VD: Chăm Sóc Móng" />
                     </div>
                     <div className="flex justify-end gap-3 pt-2">
                         <button type="button" onClick={() => setIsCategoryModalOpen(false)} className="px-4 py-2 bg-secondary text-text-main rounded-lg font-medium hover:bg-secondary/80">Hủy</button>
-                        <button type="submit" disabled={saving} className="px-4 py-2 bg-primary text-white rounded-lg font-medium hover:bg-primary-hover disabled:opacity-60">Lưu</button>
+                        <button type="submit" disabled={saving} className="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary-hover active:bg-primary-pressed disabled:opacity-60">Lưu</button>
                     </div>
                 </form>
             </div>
@@ -598,7 +606,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
 
       {/* Delete Confirmation Modal */}
       {deleteConfirmId && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60] p-4">
+        <div className="fixed inset-0 bg-overlay/60 flex items-center justify-center z-[60] p-4">
             <div className="bg-surface w-full max-w-sm rounded-lg shadow-xl p-6 max-h-[calc(100dvh-5rem)] overflow-y-auto">
                 <h3 className="text-lg font-bold text-text-main mb-2">Xác nhận xóa</h3>
                 <p className="text-text-light mb-6">
@@ -606,7 +614,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                 </p>
                 <div className="flex justify-end gap-3">
                     <button onClick={() => setDeleteConfirmId(null)} className="px-4 py-2 bg-secondary text-text-main rounded-lg font-medium hover:bg-secondary/80">Hủy</button>
-                    <button onClick={executeDelete} className="px-4 py-2 bg-red-600 text-white rounded-lg font-medium hover:bg-red-700">Xóa</button>
+                    <button onClick={executeDelete} className="px-4 py-2 bg-error-hover text-on-primary rounded-lg font-medium hover:bg-error-hover">Xóa</button>
                 </div>
             </div>
         </div>

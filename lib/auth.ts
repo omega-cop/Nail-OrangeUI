@@ -22,14 +22,14 @@ import {
   type User,
 } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
-import { firebaseApp, usingDataEmulator } from './firebase';
+import { firebaseApp, iphoneEmulatorOrigin, usingCloudData, usingDataEmulator } from './firebase';
 import { runPasswordLink, type PasswordLinkStage } from './passwordLink';
 
 const auth = initializeAuth(firebaseApp, {
   persistence: [browserLocalPersistence, browserSessionPersistence],
   popupRedirectResolver: browserPopupRedirectResolver,
 });
-if (usingDataEmulator) connectAuthEmulator(auth, 'http://127.0.0.1:9099');
+if (usingDataEmulator) connectAuthEmulator(auth, iphoneEmulatorOrigin || 'http://127.0.0.1:9099');
 auth.languageCode = 'vi';
 
 const rememberedAccountKey = 'nailSpa:auth:rememberedAccount';
@@ -42,34 +42,71 @@ export type AuthSession =
   | { status: 'signed-in'; user: Account; verified: boolean }
   | { status: 'unavailable'; user: Account };
 
-export function watchAuthSession(publish: (session: AuthSession) => void) {
+export function watchAuthSession(publish: (session: AuthSession) => void, retry?: { current: () => void }) {
   let revision = 0;
   let previousUser: User | null = null;
-  const unsubscribe = onIdTokenChanged(auth, async user => {
+  let expiration = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pending: { user: User; force: boolean } | undefined;
+  async function check(user: User | null, force = false) {
+    clearTimeout(timer);
     const observedRevision = ++revision;
-    const changedUser = user !== previousUser;
-    previousUser = user;
-    if (!user) {
-      publish({ status: 'signed-out' });
-      return;
+    if (!user) { publish({ status: 'signed-out' }); return; }
+    const request = { user, force };
+    pending = request;
+    const current = () => observedRevision === revision && user === auth.currentUser;
+    if (usingCloudData && expiration <= Date.now()) publish({ status: 'unavailable', user });
+    if (usingCloudData && expiration > Date.now()) {
+      timer = setTimeout(() => {
+        if (current()) publish({ status: 'unavailable', user });
+      }, expiration - Date.now());
     }
-    if (changedUser) publish({ status: 'restoring' });
-
     try {
-      const token = await user.getIdTokenResult();
-      if (observedRevision === revision && user === auth.currentUser) {
-        publish({
-          status: 'signed-in',
-          user,
-          verified: user.emailVerified && token.claims.email_verified === true,
-        });
+      const token = await user.getIdTokenResult(force);
+      if (!current()) return;
+      expiration = Date.parse(token.expirationTime);
+      if (usingCloudData && !(expiration > Date.now())) {
+        expiration = 0;
+        publish({ status: 'unavailable', user });
+        return;
       }
-    } catch {
-      if (observedRevision === revision && user === auth.currentUser) {
+      publish({ status: 'signed-in', user, verified: user.emailVerified && token.claims.email_verified === true });
+    } catch (error) {
+      if (current() && (!usingCloudData || expiration <= Date.now() || errorCode(error) !== 'auth/network-request-failed')) {
+        expiration = 0;
         publish({ status: 'unavailable', user });
       }
+    } finally {
+      if (pending === request) pending = undefined;
+      if (current()) {
+        clearTimeout(timer);
+        if (usingCloudData && expiration > Date.now()) {
+          timer = setTimeout(() => void check(user), expiration - Date.now());
+        }
+      }
     }
+  }
+
+  const unsubscribe = onIdTokenChanged(auth, user => {
+    if (user !== previousUser) {
+      previousUser = user;
+      expiration = 0;
+      publish({ status: 'restoring' });
+    }
+    if (!user || pending?.user !== user || !pending.force) void check(user);
   });
+
+  function recheck() {
+    const user = auth.currentUser;
+    if (!user || document.visibilityState === 'hidden' || pending?.user === user) return;
+    void check(user, true);
+  }
+  if (retry) retry.current = recheck;
+  if (usingCloudData) {
+    document.addEventListener('visibilitychange', recheck);
+    window.addEventListener('pageshow', recheck);
+    window.addEventListener('online', recheck);
+  }
 
   function handleRememberedAccountChange(event: StorageEvent) {
     const uid = auth.currentUser?.uid;
@@ -85,7 +122,12 @@ export function watchAuthSession(publish: (session: AuthSession) => void) {
   window.addEventListener('storage', handleRememberedAccountChange);
   return () => {
     revision++;
+    clearTimeout(timer);
+    if (retry) retry.current = () => {};
     unsubscribe();
+    document.removeEventListener('visibilitychange', recheck);
+    window.removeEventListener('pageshow', recheck);
+    window.removeEventListener('online', recheck);
     window.removeEventListener('storage', handleRememberedAccountChange);
   };
 }

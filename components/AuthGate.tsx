@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import App from '../App';
+import { usingCloudData } from '../lib/firebase';
+import { SessionDraftContext } from '../hooks/useSessionDraft';
+import { useUpdateBlocker } from '../lib/pwaUpdate';
 import {
   authErrorMessage,
   linkPassword,
@@ -17,11 +20,11 @@ import {
 } from '../lib/auth';
 import type { PasswordLinkStage } from '../lib/passwordLink';
 
-const cardStyle = 'w-full max-w-sm rounded-3xl border border-pink-100 bg-white p-6 shadow-floating sm:p-8';
-const inputStyle = 'mt-1 w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-pink-500';
-const primaryButton = 'w-full rounded-2xl bg-fuchsia-700 px-4 py-3 font-semibold text-white hover:bg-fuchsia-800 disabled:opacity-50';
-const secondaryButton = 'w-full rounded-2xl border border-gray-200 px-4 py-3 font-semibold hover:bg-pink-50 disabled:opacity-50';
-const textButton = 'text-sm font-semibold text-fuchsia-800 hover:underline disabled:opacity-50';
+const cardStyle = 'w-full max-w-sm rounded-3xl border border-border bg-surface p-6 shadow-floating sm:p-8';
+const inputStyle = 'mt-1 w-full rounded-2xl border border-control bg-background px-4 py-3 focus:outline-none focus:ring-2 focus:ring-focus';
+const primaryButton = 'w-full rounded-2xl bg-primary px-4 py-3 font-semibold text-on-primary hover:bg-primary-hover active:bg-primary-pressed disabled:opacity-50';
+const secondaryButton = 'w-full rounded-2xl border border-control px-4 py-3 font-semibold hover:bg-secondary-hover active:bg-secondary-pressed disabled:opacity-50';
+const textButton = 'text-sm font-semibold text-primary hover:underline disabled:opacity-50';
 type Notice = { text: string; error?: boolean };
 type RunAction = (action: () => Promise<void | string>, linking?: boolean) => Promise<boolean>;
 
@@ -29,7 +32,7 @@ function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="grid min-h-screen place-items-center p-4">
       <section className={cardStyle} aria-labelledby="auth-title">
-        <p className="mb-1 text-sm font-semibold text-fuchsia-800">Nail Spa</p>
+        <p className="mb-1 text-sm font-semibold text-primary">Nail Spa</p>
         <h1 id="auth-title" className="mb-5 text-2xl font-bold text-text-main">{title}</h1>
         {children}
       </section>
@@ -38,10 +41,10 @@ function AuthCard({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function AuthNotice({ notice, busy }: { notice: Notice | null; busy: boolean }) {
-  if (busy) return <p role="status" className="mt-4 text-sm text-gray-700">Đang xử lý…</p>;
+  if (busy) return <p role="status" className="mt-4 text-sm text-text-main">Đang xử lý…</p>;
   if (!notice) return null;
   return (
-    <p role={notice.error ? 'alert' : 'status'} className={`mt-4 text-sm ${notice.error ? 'text-red-700' : 'text-gray-700'}`}>
+    <p role={notice.error ? 'alert' : 'status'} className={`mt-4 text-sm ${notice.error ? 'text-error' : 'text-success'}`}>
       {notice.text}
     </p>
   );
@@ -91,9 +94,9 @@ function SignInScreen({ busy, notice, run, clearNotice }: AuthActions) {
                 <input type="password" name="password" required minLength={mode === 'register' ? 6 : undefined}
                   autoComplete={mode === 'register' ? 'new-password' : 'current-password'} className={inputStyle} />
               </label>
-              <label className="flex items-start gap-2 text-sm text-gray-700">
+              <label className="flex items-start gap-2 text-sm text-text-main">
                 <input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)}
-                  className="mt-0.5 h-4 w-4 accent-fuchsia-700" />
+                  className="control-checkbox mt-0.5 h-4 w-4 accent-primary" />
                 Ghi nhớ trên thiết bị tin cậy
               </label>
             </>
@@ -121,22 +124,24 @@ function SignInScreen({ busy, notice, run, clearNotice }: AuthActions) {
   );
 }
 
-function VerifyScreen({ user, unavailable, busy, notice, run }: AuthActions & { user: Account; unavailable: boolean }) {
+function VerifyScreen({ user, unavailable, busy, notice, run, retry, logout }: AuthActions & {
+  user: Account; unavailable: boolean; retry?: () => void; logout?: () => void;
+}) {
   return (
     <AuthCard title={unavailable ? 'Kiểm tra phiên đăng nhập' : 'Xác minh email'}>
-      <p className="mb-4 break-words text-sm text-gray-700">
+      <p className="mb-4 break-words text-sm text-text-main">
         {unavailable
-          ? 'Phiên chưa tải được. Kiểm tra mạng rồi thử lại.'
+          ? 'Cần kiểm tra phiên. Kết nối mạng rồi thử lại hoặc đăng nhập lại.'
           : <>Mở liên kết gửi đến <strong>{user.email}</strong>, sau đó quay lại để kiểm tra.</>}
       </p>
       <fieldset disabled={busy} className="space-y-3">
-        <button className={primaryButton} onClick={() => void run(() => refreshVerification(user))}>
+        <button className={primaryButton} onClick={retry ?? (() => void run(() => refreshVerification(user)))}>
           {unavailable ? 'Thử lại' : 'Tôi đã xác minh'}
         </button>
         {!unavailable && (
           <button className={secondaryButton} onClick={() => void run(() => resendVerification(user))}>Gửi lại email</button>
         )}
-        <button className={textButton} onClick={() => void run(() => signOutAccount(user))}>Đăng xuất</button>
+        <button className={textButton} onClick={logout ?? (() => void run(() => signOutAccount(user)))}>Đăng xuất</button>
       </fieldset>
       <AuthNotice notice={notice} busy={busy} />
     </AuthCard>
@@ -187,7 +192,8 @@ function usePasswordLink(user: Account) {
   };
 }
 
-function AccountDialog({ user, close, busy, notice, run, clearNotice, passwordLink }: AuthActions & {
+function AccountDialog({ user, close, busy, notice, run, clearNotice, passwordLink, logout }: AuthActions & {
+  logout: () => void;
   user: Account;
   close: () => void;
   passwordLink: ReturnType<typeof usePasswordLink>;
@@ -230,13 +236,13 @@ function AccountDialog({ user, close, busy, notice, run, clearNotice, passwordLi
   return (
     <dialog ref={dialogRef} aria-labelledby="account-title"
       onCancel={event => { event.preventDefault(); if (!busy) close(); }}
-      className={`${cardStyle} m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] backdrop:bg-black/30`}>
+      className={`${cardStyle} m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] backdrop:bg-overlay/30`}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 id="account-title" className="text-xl font-bold">Tài khoản</h2>
         <button className={textButton} disabled={busy} onClick={close}>Đóng</button>
       </div>
       <p className="break-words text-sm font-semibold">{user.email}</p>
-      <ul className="my-4 space-y-1 text-sm text-gray-700" aria-label="Phương thức đăng nhập">
+      <ul className="my-4 space-y-1 text-sm text-text-main" aria-label="Phương thức đăng nhập">
         <li>Email/Mật khẩu · {hasPassword ? 'Đã liên kết' : 'Chưa liên kết'}</li>
         <li>Google · {hasGoogle ? 'Đã liên kết' : 'Chưa liên kết'}</li>
       </ul>
@@ -252,7 +258,7 @@ function AccountDialog({ user, close, busy, notice, run, clearNotice, passwordLi
           <>
             {continueGoogleLink ? (
               <>
-                <p className="text-sm text-gray-700">Chọn tài khoản Google để thêm vào tài khoản hiện tại.</p>
+                <p className="text-sm text-text-main">Chọn tài khoản Google để thêm vào tài khoản hiện tại.</p>
                 <button className={primaryButton} onClick={() => {
                   setContinueGoogleLink(null);
                   void run(continueGoogleLink, true).then(success => { if (success) setMode(null); });
@@ -276,14 +282,14 @@ function AccountDialog({ user, close, busy, notice, run, clearNotice, passwordLi
           </>
         )}
         {!mode && (
-          <button className={secondaryButton} onClick={() => void run(() => signOutAccount(user))}>Đăng xuất</button>
+          <button className={secondaryButton} onClick={logout}>Đăng xuất</button>
         )}
       </fieldset>
       {passwordLink.stage === 'reauthenticating' && (
         <button className={`${textButton} mt-3`} onClick={passwordLink.cancel}>Hủy thao tác</button>
       )}
       {passwordLink.stage === 'waiting-for-firebase' ? (
-        <p role="status" className="mt-4 text-sm text-gray-700">
+        <p role="status" className="mt-4 text-sm text-text-main">
           Firebase đang xác nhận liên kết. Bạn có thể đóng hộp thoại và kiểm tra lại sau.
         </p>
       ) : (
@@ -293,9 +299,39 @@ function AccountDialog({ user, close, busy, notice, run, clearNotice, passwordLi
   );
 }
 
-function SignedInApp({ user, ...actions }: AuthActions & { user: Account }) {
+function SignedInApp({ user, locked, retry, ...actions }: AuthActions & {
+  user: Account; locked: boolean; retry: () => void;
+}) {
   const [accountOpen, setAccountOpen] = useState(false);
   const passwordLink = usePasswordLink(user);
+  const drafts = useRef(new Set<symbol>());
+  const leaving = useRef(false);
+  const [draftContext] = useState(() => {
+    const activeDrafts = new Set<symbol>();
+    return { activeDrafts, register(key: symbol, dirty: boolean, active: boolean) {
+      if (dirty) drafts.current.add(key);
+      else drafts.current.delete(key);
+      if (active) activeDrafts.add(key);
+      else activeDrafts.delete(key);
+    } };
+  });
+  useUpdateBlocker(() => drafts.current.size > 0 || draftContext.activeDrafts.size > 0
+    || passwordLink.stage !== null || leaving.current);
+  useEffect(() => {
+    if (!usingCloudData) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!drafts.current.size || leaving.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
+  function logout() {
+    if (usingCloudData && drafts.current.size && !window.confirm('Có bản nháp hoặc lượt lưu chưa rõ kết quả. Bạn vẫn muốn đăng xuất?')) return;
+    leaving.current = true;
+    void actions.run(() => signOutAccount(user)).then(() => { leaving.current = false; });
+  }
   function openAccount() {
     actions.clearNotice();
     setAccountOpen(true);
@@ -305,10 +341,14 @@ function SignedInApp({ user, ...actions }: AuthActions & { user: Account }) {
     setAccountOpen(false);
   }
   return (
-    <>
-      <App uid={user.uid} onOpenAccount={openAccount} />
-      {accountOpen && <AccountDialog user={user} {...actions} close={closeAccount} passwordLink={passwordLink} />}
-    </>
+    <SessionDraftContext.Provider value={draftContext}>
+      <div hidden={locked}>
+        <App uid={user.uid} onOpenAccount={openAccount} sessionLocked={locked} />
+        {!locked && accountOpen && <AccountDialog user={user} {...actions} close={closeAccount}
+          passwordLink={passwordLink} logout={logout} />}
+      </div>
+      {locked && <VerifyScreen user={user} unavailable {...actions} retry={retry} logout={logout} />}
+    </SessionDraftContext.Provider>
   );
 }
 
@@ -317,20 +357,31 @@ export default function AuthGate() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const running = useRef(false);
+  const retry = useRef(() => {});
+  const verifiedUser = useRef<Account | null>(null);
+  const observedSession = useRef<AuthSession>(session);
+  useUpdateBlocker(() => running.current || observedSession.current.status === 'restoring');
 
-  useEffect(() => watchAuthSession(setSession), []);
+  useEffect(() => watchAuthSession(next => {
+    observedSession.current = next;
+    if (next.status === 'restoring' || next.status === 'signed-out') setNotice(null);
+    setSession(next);
+  }, retry), []);
 
   const run: RunAction = async (action, linking) => {
     if (running.current) return false;
     running.current = true;
     setBusy(true);
     setNotice(null);
+    const owner = 'user' in session ? session.user : null;
+    const stillCurrent = () => !owner || ('user' in observedSession.current && observedSession.current.user === owner);
     try {
       const text = await action();
+      if (!stillCurrent()) return false;
       if (text) setNotice({ text });
       return true;
     } catch (error) {
-      setNotice({ text: authErrorMessage(error, linking), error: true });
+      if (stillCurrent()) setNotice({ text: authErrorMessage(error, linking), error: true });
       return false;
     } finally {
       running.current = false;
@@ -339,13 +390,21 @@ export default function AuthGate() {
   };
 
   const actions: AuthActions = { busy, notice, run, clearNotice: () => setNotice(null) };
+  if (session.status !== 'unavailable') {
+    verifiedUser.current = session.status === 'signed-in' && session.verified ? session.user : null;
+  }
   if (session.status === 'restoring') {
-    return <AuthCard title="Đang khôi phục phiên"><p role="status" className="text-sm text-gray-700">Vui lòng chờ…</p></AuthCard>;
+    return <AuthCard title="Đang khôi phục phiên"><p role="status" className="text-sm text-text-main">Vui lòng chờ…</p></AuthCard>;
   }
   if (session.status === 'signed-out') return <SignInScreen {...actions} />;
+  const retrySession = () => retry.current();
+  if (usingCloudData && session.status === 'unavailable' && verifiedUser.current === session.user) {
+    return <SignedInApp key={session.user.uid} user={session.user} locked retry={retrySession} {...actions} />;
+  }
   if (session.status === 'unavailable' || !session.verified) {
-    return <VerifyScreen user={session.user} unavailable={session.status === 'unavailable'} {...actions} />;
+    return <VerifyScreen user={session.user} unavailable={session.status === 'unavailable'}
+      retry={usingCloudData && session.status === 'unavailable' ? retrySession : undefined} {...actions} />;
   }
 
-  return <SignedInApp key={session.user.uid} user={session.user} {...actions} />;
+  return <SignedInApp key={session.user.uid} user={session.user} locked={false} retry={retrySession} {...actions} />;
 }

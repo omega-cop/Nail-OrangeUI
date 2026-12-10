@@ -16,12 +16,14 @@ let emulatorDb: Firestore | undefined;
 const devInstances = new WeakMap<FirebaseApp, Firestore>();
 const testInstances = new WeakMap<FirebaseApp, Firestore>();
 
-export function getSignedInFirestoreEmulator(app: FirebaseApp): Firestore {
+export function getSignedInFirestoreEmulator(app: FirebaseApp, httpsOrigin = ''): Firestore {
   if (app.options.projectId !== firestoreEmulator.projectId) throw new Error('Cần Firebase App dự án demo.');
   let db = testInstances.get(app);
   if (!db) {
-    db = initializeFirestore(app, { localCache: memoryLocalCache() });
-    connectFirestoreEmulator(db, firestoreEmulator.host, firestoreEmulator.port);
+    db = httpsOrigin
+      ? initializeFirestore(app, { host: new URL(httpsOrigin).host, ssl: true, localCache: memoryLocalCache() })
+      : initializeFirestore(app, { localCache: memoryLocalCache() });
+    if (!httpsOrigin) connectFirestoreEmulator(db, firestoreEmulator.host, firestoreEmulator.port);
     testInstances.set(app, db);
   }
   return db;

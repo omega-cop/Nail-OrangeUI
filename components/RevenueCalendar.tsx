@@ -4,6 +4,7 @@ import type { Bill } from '../types';
 import { formatCurrency, formatCompactCurrency } from '../utils/dateUtils';
 import { businessDate } from '../lib/data/businessDates';
 import { revenueByBusinessDay } from '../lib/data/revenue';
+import { vietnameseLunarDate } from '../utils/vietnameseLunarDate';
 import { ArrowLeftIcon, ChevronLeftIcon, ChevronRightIcon } from './icons';
 
 interface RevenueCalendarProps {
@@ -16,10 +17,18 @@ interface RevenueCalendarProps {
 
 const MONTH_NAMES = ["Tháng 1", "Tháng 2", "Tháng 3", "Tháng 4", "Tháng 5", "Tháng 6", "Tháng 7", "Tháng 8", "Tháng 9", "Tháng 10", "Tháng 11", "Tháng 12"];
 const DAY_NAMES = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+const LUNAR_PREFERENCE = 'nailSpa:ui:revenueLunarCalendar';
 
 const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSelectDate, businessZone = false, onMonthChange }) => {
   const today = businessZone ? new Date(businessDate(new Date().toISOString()) + 'T12:00:00') : new Date();
   const [currentDate, setCurrentDate] = useState(today);
+  const [showLunar, setShowLunar] = useState(() => {
+    try {
+      return localStorage.getItem(LUNAR_PREFERENCE) !== 'off';
+    } catch {
+      return true;
+    }
+  });
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -111,8 +120,9 @@ const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSele
                   <p className="text-2xl sm:text-3xl font-bold text-primary">{formatCurrency(totalMonthRevenue)}</p>
               </div>
 
-              <div className="order-1 sm:order-2 flex items-center gap-1 sm:gap-2">
-                  <button onClick={() => handleMonthChange(-1)} className="p-2 rounded-full hover:bg-secondary transition-colors">
+              <div className="order-1 sm:order-2 flex w-full flex-col items-end gap-1 sm:w-auto">
+                <div className="flex items-center gap-1 self-center sm:gap-2">
+                  <button onClick={() => handleMonthChange(-1)} className="p-2 rounded-full hover:bg-secondary-hover active:bg-secondary-pressed transition-colors">
                       <ChevronLeftIcon className="w-5 h-5 text-text-light"/>
                   </button>
                   
@@ -135,15 +145,35 @@ const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSele
                       </select>
                   </div>
                   
-                  <button onClick={() => handleMonthChange(1)} className="p-2 rounded-full hover:bg-secondary transition-colors">
+                  <button onClick={() => handleMonthChange(1)} className="p-2 rounded-full hover:bg-secondary-hover active:bg-secondary-pressed transition-colors">
                       <ChevronRightIcon className="w-5 h-5 text-text-light"/>
                   </button>
+                </div>
+                <label className="inline-flex min-h-6 cursor-pointer items-center gap-2 text-xs font-medium text-text-light">
+                  Âm lịch
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={showLunar}
+                    onChange={event => {
+                      const enabled = event.currentTarget.checked;
+                      setShowLunar(enabled);
+                      try {
+                        localStorage.setItem(LUNAR_PREFERENCE, enabled ? 'on' : 'off');
+                      } catch {
+                        // The preference still applies for the current view.
+                      }
+                    }}
+                    className="peer sr-only"
+                  />
+                  <span aria-hidden="true" className="relative h-4 w-7 rounded-full bg-control transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-3 after:w-3 after:rounded-full after:bg-surface after:transition-transform peer-checked:bg-primary-hover peer-checked:after:translate-x-3 peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2" />
+                </label>
               </div>
           </div>
       </div>
       
       <div className="bg-surface rounded-lg shadow-sm overflow-hidden">
-        <div className="grid grid-cols-7 border-b border-secondary/20">
+        <div className="grid grid-cols-7 border-b border-divider">
           {DAY_NAMES.map(day => (
             <div key={day} className="text-center p-2 sm:p-3 font-semibold text-text-light text-xs sm:text-sm">{day}</div>
           ))}
@@ -153,24 +183,35 @@ const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSele
             const isLastCol = (index + 1) % 7 === 0;
 
             if (!cell) {
-              return <div key={`empty-${index}`} className={`border-b border-secondary/20 min-h-[80px] sm:min-h-[128px] ${!isLastCol ? 'border-r border-secondary/20' : ''}`}></div>;
+              return <div key={`empty-${index}`} className={`border-b border-divider min-h-[80px] sm:min-h-[128px] ${!isLastCol ? 'border-r border-divider' : ''}`}></div>;
             }
             
             const isToday = isCurrentMonth && cell.day === today.getDate();
             const hasRevenue = cell.revenue > 0;
+            const lunar = showLunar ? vietnameseLunarDate(cell.day, month + 1, year) : null;
             const dateString = `${year}-${String(month + 1).padStart(2, '0')}-${String(cell.day).padStart(2, '0')}`;
 
             return (
               <button
                 key={cell.day}
                 onClick={() => onSelectDate(dateString)}
-                className={`p-1 sm:p-2 min-h-[80px] sm:min-h-[128px] flex flex-col justify-between text-left border-b border-secondary/20
-                  ${!isLastCol ? 'border-r border-secondary/20' : ''}
-                  ${hasRevenue ? 'bg-primary/5 hover:bg-primary/10' : 'hover:bg-secondary/30'}
+                className={`p-1 sm:p-2 min-h-[80px] sm:min-h-[128px] flex flex-col justify-between text-left border-b border-divider
+                  ${!isLastCol ? 'border-r border-divider' : ''}
+                  ${hasRevenue ? 'bg-background hover:bg-selected' : 'hover:bg-secondary'} active:bg-secondary-pressed
                   relative transition-colors cursor-pointer group outline-none focus:ring-1 focus:ring-inset focus:ring-primary/50`}
               >
-                <span className={`text-xs sm:text-sm font-semibold ${isToday ? 'bg-primary text-white rounded-full w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center' : 'text-text-main group-hover:text-primary transition-colors'}`}>
-                  {cell.day}
+                <span className="flex flex-col items-start">
+                  <span className={`text-xs sm:text-sm font-semibold ${isToday ? 'bg-primary text-on-primary rounded-full w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center' : 'text-text-main group-hover:text-primary transition-colors'}`}>
+                    {cell.day}
+                  </span>
+                  {lunar && (
+                    <span className="text-[10px] leading-3 text-muted-strong sm:text-xs">
+                      <span aria-hidden="true">{lunar.label}</span>
+                      <span className="sr-only">
+                        Ngày {lunar.day} tháng {lunar.month}{lunar.isLeap ? ' nhuận' : ''} âm lịch
+                      </span>
+                    </span>
+                  )}
                 </span>
                 {hasRevenue && (
                   <span className="text-right font-bold text-[10px] sm:text-sm text-primary break-words leading-tight">

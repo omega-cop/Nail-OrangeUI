@@ -6,7 +6,7 @@ import { applyActionCode, connectAuthEmulator, createUserWithEmailAndPassword, i
   reload, sendEmailVerification, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { connectFirestoreEmulator, doc, getDocFromServer, initializeFirestore, memoryLocalCache, setDoc,
   serverTimestamp, terminate, disableNetwork, enableNetwork, setLogLevel, writeBatch } from 'firebase/firestore';
-import { openV2Repository, type FirestoreV2Repository } from '../../lib/data/firestoreRepositoryV2.ts';
+import { openV2Repository, type FirestoreV2Repository, type WriteAttempt } from '../../lib/data/firestoreRepositoryV2.ts';
 import { customerRevenueKey, revenueByBusinessDay } from '../../lib/data/revenue.ts';
 import { dashboardRange, reminderRange } from '../../lib/data/salesRanges.ts';
 import { composeFirestoreV2 } from '../../scripts/composeFirestoreV2.ts';
@@ -70,6 +70,117 @@ const sale = (count: number) => {
   return { customerName: 'Khach gia', date: '2026-12-03T17:30:00.000Z', items: items(count),
     discountType: 'percent' as const, discountValue: 12.5, total: subtotal - Math.round(subtotal * 0.125) };
 };
+
+test('DB-07 reconciles a published attempt even after another edit, without adding revenue or revision', async () => {
+  const { repo, path } = await fixture();
+  const operation = op();
+  const attempt: WriteAttempt = {};
+  await repo.saveSale('bills', 'lost-reply', sale(2), null, operation, attempt);
+  const first = (await repo.readOne('bills', 'lost-reply'))!;
+  await repo.saveSale('bills', 'lost-reply', sale(3), first.version, op());
+  for (let i = 0; i < 3; i++) {
+    await repo.saveSale('bills', 'lost-reply', sale(2), null, operation, attempt);
+  }
+  const snapshot = await repo.exportSnapshot();
+  assert.equal(snapshot.bills.length, 1);
+  assert.equal(snapshot.bills[0].total, sale(3).total);
+  assert.equal((await getDocFromServer(path('internal', 'dataRevision'))).get('revision'), 2);
+
+  const edit = op();
+  const changed = (await repo.readOne('bills', 'lost-reply'))!;
+  const editAttempt: WriteAttempt = {};
+  await repo.saveSale('bills', 'lost-reply', sale(4), changed.version, edit, editAttempt);
+  const edited = (await repo.readOne('bills', 'lost-reply'))!;
+  await repo.saveSale('bills', 'lost-reply', sale(5), edited.version, op());
+  await repo.saveSale('bills', 'lost-reply', sale(4), changed.version, edit, editAttempt);
+  assert.equal((await repo.readOne('bills', 'lost-reply'))?.data.total, sale(5).total);
+  assert.equal((await getDocFromServer(path('internal', 'dataRevision'))).get('revision'), 4);
+});
+
+test('DB-07 preserves ambiguity after a delete or a superseding edit without a receipt', async () => {
+  const { repo } = await fixture();
+  const create = op();
+  const creation: WriteAttempt = {};
+  await repo.saveCustomer('identity', { name: 'Khách thử' }, null, create, creation);
+  const original = (await repo.readOne('customers', 'identity'))!;
+  const deletion: WriteAttempt = {};
+  await repo.remove('customers', 'identity', original.version, deletion);
+  await assert.rejects(repo.remove('customers', 'identity', original.version, deletion), { code: 'outcome-unknown' });
+  await assert.rejects(repo.saveCustomer('identity', { name: 'Khách thử' }, null, create, creation), { code: 'outcome-unknown' });
+  assert.equal(await repo.readOne('customers', 'identity'), null, 'an uncertain create must not resurrect a removed record');
+
+  await repo.saveCustomer('identity', { name: 'Bản tạo lại' }, null, op());
+  await assert.rejects(repo.saveCustomer('identity', { name: 'Bản sửa cũ' }, original.version, op()), { code: 'conflict' });
+  await assert.rejects(repo.remove('customers', 'identity', original.version, deletion), { code: 'outcome-unknown' });
+  const current = (await repo.readOne('customers', 'identity'))!;
+  assert.equal(current.data.name, 'Bản tạo lại');
+  assert.equal(current.version.revision, original.version.revision);
+  assert.notEqual(current.version.createOperationId, original.version.createOperationId);
+
+  const editAttempt: WriteAttempt = {};
+  const edit = op();
+  await repo.saveCustomer('identity', { name: 'Bản có phản hồi thất lạc' }, current.version, edit, editAttempt);
+  const intermediate = (await repo.readOne('customers', 'identity'))!;
+  await repo.saveCustomer('identity', { name: 'Bản mới nhất' }, intermediate.version, op());
+  await assert.rejects(repo.saveCustomer('identity', { name: 'Bản có phản hồi thất lạc' }, current.version, edit, editAttempt),
+    { code: 'outcome-unknown' });
+  assert.equal((await repo.readOne('customers', 'identity'))?.data.name, 'Bản mới nhất');
+});
+
+test('DB-07 reuses the conversion attempt after a lost response and never converts a recreated booking', async () => {
+  const { repo } = await fixture();
+  await repo.saveSale('bookings', 'retry-conversion', sale(2), null, op());
+  const original = (await repo.readOne('bookings', 'retry-conversion'))!;
+  const attempt: WriteAttempt = {};
+  const operation = op();
+  assert.equal(await repo.convertBooking('retry-conversion', original.version, operation, attempt), 'booking_retry-conversion');
+  assert.equal(await repo.convertBooking('retry-conversion', original.version, operation, attempt), 'booking_retry-conversion');
+  const bill = (await repo.readOne('bills', 'booking_retry-conversion'))!;
+  assert.equal(bill.version.createOperationId, operation);
+  assert.equal(await repo.readOne('bookings', 'retry-conversion'), null);
+  await repo.remove('bills', 'booking_retry-conversion', bill.version);
+  await repo.saveSale('bookings', 'retry-conversion', sale(3), null, op());
+  await assert.rejects(repo.convertBooking('retry-conversion', original.version, operation, attempt), { code: 'outcome-unknown' });
+  assert.equal(await repo.readOne('bills', 'booking_retry-conversion'), null);
+  assert.equal((await repo.readOne('bookings', 'retry-conversion'))?.data.total, sale(3).total);
+});
+
+test('DB-07 stops a read, write and export in flight when Auth switches to another UID', async () => {
+  const a = await fixture();
+  const b = await fixture();
+  await a.repo.saveCustomer('only-a', { name: 'Chỉ tài khoản A' }, null, op());
+
+  // Keep the three server reads pending until the real Auth Emulator changes the user.
+  const readDocument = a.repo['readDocument'].bind(a.repo);
+  const waiting = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  let entered = 0;
+  a.repo['readDocument'] = async ref => {
+    if (++entered === 3) waiting.resolve();
+    await resume.promise;
+    return readDocument(ref);
+  };
+  const results = Promise.allSettled([
+    a.repo.readOne('customers', 'only-a'),
+    a.repo.saveCustomer('not-sent', { name: 'Bản nháp A' }, null, op()),
+    a.repo.exportSnapshot(),
+  ]);
+  try {
+    await waiting.promise;
+    await signInWithEmailAndPassword(a.auth, b.email, password);
+    for (const result of await results) {
+      assert.equal(result.status, 'rejected');
+      assert.equal(result.reason.code, 'session-ended');
+    }
+    assert.equal(a.repo.readMetrics().activeListeners, 0);
+    assert.equal((await b.repo.workspace()).customers.length, 0);
+    const owner = await peer(a.email);
+    assert.deepEqual((await owner.repo.workspace()).customers.map(row => row.data.id), ['only-a']);
+  } finally {
+    resume.resolve();
+    a.repo['readDocument'] = readDocument;
+  }
+});
 
 test('v2 publishes beyond all v1 bounds, preserves discount and sale details, and exports all groups', async () => {
   const { repo } = await fixture();

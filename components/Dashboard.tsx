@@ -1,71 +1,27 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useSyncExternalStore } from 'react';
 import type { Bill } from '../types';
 import { isToday, isWithinThisWeek, isWithinThisMonth, formatCurrency } from '../utils/dateUtils';
 import { ChartBarIcon } from './icons';
 import { businessDate } from '../lib/data/businessDates';
 import { businessRevenueWindows, revenueByBusinessDay } from '../lib/data/revenue';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+
+const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
+
+function subscribeToReducedMotion(onChange: () => void) {
+  const media = window.matchMedia(reducedMotionQuery);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+
+const prefersReducedMotion = () => window.matchMedia(reducedMotionQuery).matches;
 
 interface DashboardProps {
   bills: Bill[];
   onViewRevenueHistory: () => void;
+  onAddBill: () => void;
   businessZone?: boolean;
 }
-
-interface SummaryCardProps {
-    title: string;
-    amount: number;
-    description: string;
-    variant?: 'primary' | 'secondary' | 'tertiary';
-    chartData?: any[];
-}
-
-const SummaryCard: React.FC<SummaryCardProps> = ({ title, amount, description, variant = 'secondary', chartData }) => {
-    
-    let containerClasses = "p-6 rounded-3xl shadow-card relative overflow-hidden transition-transform hover:scale-[1.02] duration-300";
-    let titleColor = "text-gray-500";
-    let amountColor = "text-gray-800";
-    let descColor = "text-gray-400";
-
-    if (variant === 'primary') {
-        // Updated to Pink Gradient
-        containerClasses = "p-6 rounded-3xl shadow-lg relative overflow-hidden bg-gradient-to-br from-[#f25fd2] to-[#ec4899] text-white";
-        titleColor = "text-pink-50";
-        amountColor = "text-white";
-        descColor = "text-pink-100";
-    } else {
-        containerClasses += " bg-white";
-    }
-
-    return (
-        <div className={containerClasses}>
-            {variant === 'primary' && (
-                <div className="absolute -top-10 -right-10 w-32 h-32 bg-white opacity-10 rounded-full blur-2xl"></div>
-            )}
-            <div className="relative z-10">
-                <h3 className={`text-sm font-medium ${titleColor}`}>{title}</h3>
-                <p className={`text-3xl font-bold mt-2 font-sans tracking-tight ${amountColor}`}>{formatCurrency(amount)}</p>
-                <p className={`text-xs mt-1 ${descColor}`}>{description}</p>
-                
-                {variant === 'primary' && chartData && (
-                    <div className="w-full h-16 mt-4 -mb-4 -ml-2 filter drop-shadow-sm">
-                        <ResponsiveContainer>
-                            <AreaChart data={chartData} margin={{ top: 5, right: 0, left: 0, bottom: 0 }}>
-                                <defs>
-                                    <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="5%" stopColor="#FFFFFF" stopOpacity={0.4}/>
-                                        <stop offset="95%" stopColor="#FFFFFF" stopOpacity={0}/>
-                                    </linearGradient>
-                                </defs>
-                                <Area type="monotone" dataKey="revenue" stroke="#FFFFFF" strokeWidth={2} fillOpacity={1} fill="url(#colorRevenue)" />
-                            </AreaChart>
-                        </ResponsiveContainer>
-                    </div>
-                )}
-            </div>
-        </div>
-    );
-};
 
 // Helper to get local YYYY-MM-DD string from a date object or string
 const getLocalDateKey = (dateInput: string | Date): string => {
@@ -76,7 +32,8 @@ const getLocalDateKey = (dateInput: string | Date): string => {
     return `${year}-${month}-${day}`;
 };
 
-const Dashboard: React.FC<DashboardProps> = ({ bills, onViewRevenueHistory, businessZone = false }) => {
+const Dashboard: React.FC<DashboardProps> = ({ bills, onViewRevenueHistory, onAddBill, businessZone = false }) => {
+  const reduceMotion = useSyncExternalStore(subscribeToReducedMotion, prefersReducedMotion, () => true);
   const businessToday = businessZone ? businessDate(new Date().toISOString()) : '';
   const businessTotals = useMemo(() => businessZone ? revenueByBusinessDay(bills) : null, [bills, businessZone]);
     
@@ -142,74 +99,76 @@ const Dashboard: React.FC<DashboardProps> = ({ bills, onViewRevenueHistory, busi
   }, [bills, businessTotals, businessToday]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-end justify-between">
-        <div>
-          <h2 className="text-3xl font-bold text-text-main tracking-tight">Tổng Quan</h2>
-          <p className="text-text-light mt-1">Xin chào, chúc bạn một ngày tốt lành!</p>
+    <div className="space-y-7 sm:space-y-9">
+      <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">Tổng quan</h2>
+      <section aria-label="Tổng hợp doanh thu" className="overview-summary">
+        <div className="overview-today bg-brand text-on-primary">
+          <div className="min-w-0">
+            <h3 className="text-sm font-medium">Doanh thu hôm nay</h3>
+            <p className="overview-amount font-bold tabular-nums tracking-tight">{formatCurrency(revenueToday)}</p>
+          </div>
+          <button type="button" onClick={onAddBill}
+            className="min-h-11 inline-flex items-center justify-center gap-2 rounded-xl bg-on-primary px-4 text-sm font-bold text-primary hover:bg-selected transition-colors">
+            <span aria-hidden="true" className="text-lg leading-none">+</span> Tạo hóa đơn
+          </button>
         </div>
-      </div>
-      
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <SummaryCard 
-            title="Hôm nay" 
-            amount={revenueToday} 
-            description="Doanh thu ngày" 
-            variant="primary" 
-            chartData={dailyRevenueData} 
-        />
-        <SummaryCard 
-            title="Tuần này" 
-            amount={revenueThisWeek} 
-            description="Doanh thu tuần"
-        />
-        <SummaryCard 
-            title="Tháng này" 
-            amount={revenueThisMonth} 
-            description="Doanh thu tháng"
-        />
-      </div>
-      
-      <div className="mt-8 bg-white p-6 rounded-3xl shadow-card border border-gray-100">
-        <h3 className="text-lg font-bold text-text-main mb-6 flex items-center justify-between">
-            <span>Biểu đồ doanh thu</span>
-            <button
-              onClick={onViewRevenueHistory}
-              className="text-xs font-semibold text-primary px-4 py-2 rounded-2xl bg-pink-50 hover:bg-pink-100 transition-colors"
-            >
-              Chi tiết
-            </button>
-        </h3>
+        <dl className="overview-periods">
+          <div className="min-w-0">
+            <dt className="text-sm text-muted-strong">Tuần này</dt>
+            <dd className="overview-period-amount font-bold tabular-nums">{formatCurrency(revenueThisWeek)}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-sm text-muted-strong">Tháng này</dt>
+            <dd className="overview-period-amount font-bold tabular-nums">{formatCurrency(revenueThisMonth)}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section aria-labelledby="revenue-chart-title" className="rounded-3xl bg-surface border border-border p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-4">
+          <div>
+            <h3 id="revenue-chart-title" className="text-lg font-bold sm:text-xl">Biểu đồ doanh thu</h3>
+            <p className="text-sm text-muted-strong mt-0.5">7 ngày gần đây</p>
+          </div>
+          <button type="button" onClick={onViewRevenueHistory}
+            className="min-h-11 inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl text-sm font-semibold text-primary px-2 hover:bg-selected transition-colors">
+            Lịch doanh thu <span aria-hidden="true">→</span>
+          </button>
+        </div>
         {bills.length > 0 ? (
-          <div style={{ width: '100%', height: 280 }}>
+          <div className="h-56 sm:h-72 min-w-0" role="group" aria-label="Doanh thu từng ngày trong 7 ngày gần đây">
               <ResponsiveContainer>
-                  <BarChart data={weeklyChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" vertical={false}/>
+                  <BarChart data={weeklyChartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--color-chart-grid) / 0.24)" vertical={false}/>
                       <XAxis 
                         dataKey="name" 
-                        stroke="#9CA3AF" 
+                        stroke="rgb(var(--color-chart-axis))"
+                        tick={{ fill: 'rgb(var(--color-chart-axis))' }}
                         fontSize={12} 
                         tickLine={false} 
                         axisLine={false} 
                         dy={10} 
                         fontWeight={500}
                       />
-                      <YAxis 
-                        stroke="#9CA3AF" 
+                      <YAxis width={48}
+                        stroke="rgb(var(--color-chart-axis))"
+                        tick={{ fill: 'rgb(var(--color-chart-axis))' }}
                         fontSize={11} 
                         tickLine={false} 
                         axisLine={false} 
                         tickFormatter={(value) => `${new Intl.NumberFormat('vi-VN', { notation: "compact" }).format(value)}`}
                       />
                       <Tooltip 
+                        isAnimationActive={!reduceMotion}
                         formatter={(value: number) => [formatCurrency(value), "Doanh thu"]} 
-                        contentStyle={{ backgroundColor: '#fff', border: 'none', borderRadius: '16px', fontSize: '13px', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)' }}
-                        labelStyle={{ fontWeight: 'bold', color: '#111827', marginBottom: '4px' }}
-                        cursor={{fill: '#FFF5FF', radius: 8}}
+                        contentStyle={{ backgroundColor: 'rgb(var(--color-surface))', border: '1px solid rgb(var(--color-border))', borderRadius: 'var(--radius-16)', fontSize: '13px', boxShadow: 'var(--shadow-floating)' }}
+                        labelStyle={{ fontWeight: 'bold', color: 'rgb(var(--color-text-primary))', marginBottom: '4px' }}
+                        cursor={{fill: 'rgb(var(--color-chart-highlight))', radius: 8}}
                       />
                       <Bar 
+                        isAnimationActive={!reduceMotion}
                         dataKey="revenue" 
-                        fill="#f25fd2" 
+                        fill="rgb(var(--color-chart-series))"
                         name="Doanh thu" 
                         radius={[6, 6, 6, 6]} 
                         barSize={24} 
@@ -219,13 +178,13 @@ const Dashboard: React.FC<DashboardProps> = ({ bills, onViewRevenueHistory, busi
           </div>
         ) : (
           <div className="text-center py-16 flex flex-col items-center justify-center">
-            <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mb-3">
-                <ChartBarIcon className="w-8 h-8 text-gray-300"/>
+            <div className="w-16 h-16 bg-background rounded-full flex items-center justify-center mb-3">
+                <ChartBarIcon className="w-8 h-8 text-icon"/>
             </div>
             <p className="text-text-light font-medium">Chưa có dữ liệu biểu đồ</p>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 };

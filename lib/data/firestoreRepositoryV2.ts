@@ -19,7 +19,12 @@ type Mode = 'add' | 'remove' | 'rename' | 'order';
 type Fields = Record<string, unknown>;
 type Entry = Fields & { key: string };
 type Stage = { group: GroupWithEntries; target: string; rows: Entry[]; base?: string; mode?: Mode; subject?: string };
-export interface Revision { revision: number; createOperationId: string }
+export interface Revision { revision: number; createOperationId: string; snapshotId?: string }
+export interface WriteAttempt {
+  // Workspace revision observed before the first possible business commit.
+  publicationBase?: number;
+  sourceVersion?: string;
+}
 export type BillSummary = Omit<Bill, 'items'>;
 export type BookingSummary = Omit<Booking, 'items'>;
 export interface Shop { shopName: string; billTheme: string }
@@ -57,15 +62,16 @@ const offline = (possible = false) => possible
   : new RepositoryError('unavailable', 'Chưa kết nối được Firestore.');
 const sdkCode = (error: unknown) => (error as { code?: string } | null)?.code;
 function normalize(error: unknown, possible: boolean) {
-  if (error instanceof RepositoryError) return error;
+  if (error instanceof RepositoryError) return possible && error.code === 'unavailable' ? offline(true) : error;
   switch (sdkCode(error)) {
     case 'permission-denied': return new RepositoryError('permission-denied', 'Firestore từ chối thao tác.', error);
     case 'aborted': return conflict();
+    case 'unauthenticated': return new RepositoryError('unauthenticated', 'Cần đăng nhập lại.', error);
     case 'unavailable':
     case 'cancelled':
     case 'deadline-exceeded': return offline(possible);
     case 'invalid-argument': return new RepositoryError('invalid-data', 'Dữ liệu không phù hợp schema.', error);
-    default: return new RepositoryError('unexpected', 'Không thể hoàn tất thao tác Firestore.', error);
+    default: return possible ? offline(true) : new RepositoryError('unexpected', 'Không thể hoàn tất thao tác Firestore.', error);
   }
 }
 
@@ -76,7 +82,7 @@ function matches(snapshot: DocumentSnapshot, expected: Revision | null) {
 
 function dataOf<T>(snapshot: QueryDocumentSnapshot, data: T): RecordHeader<T> {
   const { versionId, revision, createOperationId } = snapshot.data();
-  return { data, version: { revision, createOperationId }, versionId };
+  return { data, version: { revision, createOperationId, snapshotId: versionId }, versionId };
 }
 
 function fromSale<T extends BillSummary | BookingSummary>(snapshot: QueryDocumentSnapshot): RecordHeader<T> {
@@ -136,7 +142,7 @@ export class FirestoreV2Repository {
         if (next !== user || !next.emailVerified) this.close();
         else void next.getIdTokenResult().then(result => {
           if (result.claims.email_verified !== true) this.close();
-        }, () => this.close());
+        }, () => { /* The Auth gate handles a temporary refresh failure for the same User. */ });
       }),
     ];
   }
@@ -152,16 +158,21 @@ export class FirestoreV2Repository {
   }
 
   readMetrics() { return { ...this.metrics, activeListeners: this.live.size }; }
+  get isClosed() { return this.abort.signal.aborted; }
 
   private async readQuery(ref: Query) {
+    this.active();
     const snapshot = await getDocsFromServer(ref);
+    if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) throw offline();
     this.metrics.queries++;
     this.metrics.documents += snapshot.size;
     return snapshot;
   }
 
   private async readDocument(ref: DocumentReference) {
+    this.active();
     const snapshot = await getDocFromServer(ref);
+    if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) throw offline();
     this.metrics.queries++;
     this.metrics.documents += Number(snapshot.exists());
     return snapshot;
@@ -171,7 +182,7 @@ export class FirestoreV2Repository {
     if (this.abort.signal.aborted || this.auth.currentUser !== this.user || !this.user.emailVerified) throw gone();
   }
 
-  private async execute<T>(work: (op: Operation) => Promise<T>) {
+  private async execute<T>(work: (op: Operation) => Promise<T>, limitMs = timeoutMs) {
     this.active();
     let expired = false;
     const op: Operation = { mayHaveWritten: false, check: () => {
@@ -183,7 +194,7 @@ export class FirestoreV2Repository {
     const interrupt = new Promise<never>((_, reject) => {
       abort = () => reject(gone());
       this.abort.signal.addEventListener('abort', abort, { once: true });
-      timer = setTimeout(() => { expired = true; reject(offline(op.mayHaveWritten)); }, timeoutMs);
+      timer = setTimeout(() => { expired = true; reject(offline(op.mayHaveWritten)); }, limitMs);
     });
     try {
       const result = await Promise.race([work(op), interrupt]);
@@ -215,17 +226,18 @@ export class FirestoreV2Repository {
   private marker() { return this.ref('internal', 'dataRevision'); }
 
   private async checkOnline(op: Operation) {
-    if (globalThis.navigator?.onLine === false) throw offline();
     const base = await this.readDocument(this.marker());
     op.check();
-    if (base.metadata.fromCache || base.metadata.hasPendingWrites) throw offline();
     return base.data()?.revision ?? 0;
+  }
+
+  async confirmConnection() {
+    await this.execute(op => this.checkOnline(op), 8_000);
   }
 
   private async write<T>(op: Operation, action: (tx: Transaction) => Promise<T>) {
     return runTransaction(this.db, async tx => {
       op.check();
-      if (globalThis.navigator?.onLine === false) throw offline(op.mayHaveWritten);
       const result = await action(tx);
       op.check();
       op.mayHaveWritten = true;
@@ -388,7 +400,8 @@ export class FirestoreV2Repository {
   private observe<T>(key: string, watch: (receive: (rows: QueryDocumentSnapshot[], cached: boolean, pending: boolean) => void,
     error: (reason: unknown) => void) => () => void, decode: (rows: QueryDocumentSnapshot[]) => T | Promise<T>,
     observer: ReadObserver<T>) {
-    this.active();
+    // A React effect can still hold the retired repository until the UID change is rendered.
+    if (this.isClosed || this.auth.currentUser !== this.user || !this.user.emailVerified) return () => {};
     return this.live.use(key, channel => {
       let stopped = false;
       let decoded: T | undefined;
@@ -587,20 +600,35 @@ export class FirestoreV2Repository {
     }
   }
 
-  private async save(group: Group, key: string, data: Fields, expected: Revision | null, operationId: string, stage?: Stage) {
+  private async save(group: Group, key: string, data: Fields, expected: Revision | null, operationId: string,
+    attempt: WriteAttempt, stage?: Stage) {
     return this.execute(async op => {
-      await this.checkOnline(op);
+      const recovering = attempt.publicationBase !== undefined;
+      const base = await this.checkOnline(op);
       const ref = this.ref(group, key);
-      const first = await getDocFromServer(ref);
+      const first = await this.readDocument(ref);
       op.check();
-      if (first.get('lastOperationId') === operationId) return;
-      if (!matches(first, expected)) throw conflict();
+      const confirmed = (snapshot: DocumentSnapshot) => snapshot.get('lastOperationId') === operationId
+        || (expected === null && snapshot.get('createOperationId') === operationId);
+      const checkExpected = (snapshot: DocumentSnapshot, revision: number) => {
+        if (!matches(snapshot, expected)) throw recovering ? offline(true) : conflict();
+        // An absent record could have been published and then removed after a lost response.
+        if (recovering && expected === null && revision !== attempt.publicationBase) throw offline(true);
+      };
+      if (confirmed(first)) return;
+      if (recovering && stage) {
+        const priorStage = await this.readDocument(this.ref('versions', operationId));
+        op.check();
+        if (priorStage.get('state') === 'sealed' && priorStage.get('group') === group && priorStage.get('target') === key) return;
+      }
+      checkExpected(first, base);
       if (stage) await this.stageDraft(operationId, stage, op);
       try {
         await this.publish(op, async (tx, marker) => {
           const current = await tx.get(ref);
-          if (current.get('lastOperationId') === operationId) return;
-          if (!matches(current, expected)) throw conflict();
+          if (confirmed(current)) return;
+          const revision = marker.data()?.revision ?? 0;
+          checkExpected(current, revision);
           const previous = current.data();
           const fields = group === 'bookings'
             ? { ...data, bookingCreatedAt: previous?.bookingCreatedAt ?? serverTimestamp() }
@@ -613,89 +641,102 @@ export class FirestoreV2Repository {
             createdAtServer: previous?.createdAtServer ?? serverTimestamp(), updatedAt: serverTimestamp(),
           });
           this.advance(tx, marker);
+          op.check();
+          attempt.publicationBase ??= revision;
         });
       } catch (error) {
         if (sdkCode(error) !== 'permission-denied') throw error;
-        const fresh = await getDocFromServer(ref);
-        if (fresh.get('lastOperationId') === operationId) return;
-        if (!matches(fresh, expected)) throw conflict();
+        const fresh = await this.readDocument(ref);
+        if (confirmed(fresh)) return;
+        if (!matches(fresh, expected)) throw attempt.publicationBase !== undefined ? offline(true) : conflict();
         throw error;
       }
     });
   }
 
-  saveSale(group: SaleGroup, id: string, draft: Draft<SaleGroup>, expected: Revision | null, operationId: string) {
+  saveSale(group: SaleGroup, id: string, draft: Draft<SaleGroup>, expected: Revision | null, operationId: string, attempt: WriteAttempt = {}) {
     validateDraftKeys(group, draft);
     validateNewTotal({ ...draft, id });
     const { items, date, ...header } = draft;
     const rows = items.map(({ id: key, ...item }) => ({ ...clean(item), key }));
     return this.save(group, id, { ...clean(header), date: Timestamp.fromDate(parseInstant(date)) },
-      expected, operationId, { group, target: id, rows });
+      expected, operationId, attempt, { group, target: id, rows });
   }
 
-  saveService(id: string, draft: Draft<'services'>, expected: Revision | null, operationId: string) {
+  saveService(id: string, draft: Draft<'services'>, expected: Revision | null, operationId: string, attempt: WriteAttempt = {}) {
     validateDraftKeys('services', draft);
     const { variants = [], priceType = 'fixed', allowQuantity = false, ...data } = draft;
     const rows = variants.map(({ id: key, ...variant }) => ({ ...clean(variant), key }));
     return this.save('services', id, { ...clean(data), priceType, allowQuantity },
-      expected, operationId, { group: 'services', target: id, rows });
+      expected, operationId, attempt, { group: 'services', target: id, rows });
   }
 
-  saveCustomer(id: string, draft: Draft<'customers'>, expected: Revision | null, operationId: string) {
+  saveCustomer(id: string, draft: Draft<'customers'>, expected: Revision | null, operationId: string, attempt: WriteAttempt = {}) {
     validateDraftKeys('customers', draft);
-    return this.save('customers', id, encode.customers({ id, ...draft }), expected, operationId);
+    return this.save('customers', id, encode.customers({ id, ...draft }), expected, operationId, attempt);
   }
 
-  saveSettings(shop: Shop, expected: Revision | null, operationId: string) {
-    return this.save('settings', 'shop', clean({ ...shop }), expected, operationId);
+  saveSettings(shop: Shop, expected: Revision | null, operationId: string, attempt: WriteAttempt = {}) {
+    return this.save('settings', 'shop', clean({ ...shop }), expected, operationId, attempt);
   }
 
-  saveCategories(categories: ServiceCategory[], prior: Workspace['categories'], mode: Mode, subject: string, operationId: string) {
-    return this.save('categories', 'catalog', {}, prior?.version ?? null, operationId, {
+  saveCategories(categories: ServiceCategory[], prior: Workspace['categories'], mode: Mode, subject: string, operationId: string, attempt: WriteAttempt = {}) {
+    return this.save('categories', 'catalog', {}, prior?.version ?? null, operationId, attempt, {
       group: 'categories', target: 'catalog', rows: categories.map(({ id: key, name }) => ({ key, name })),
       base: prior?.versionId, mode, subject,
     });
   }
 
-  async remove(group: Exclude<Group, 'categories' | 'settings'>, key: string, expected: Revision) {
+  async remove(group: Exclude<Group, 'categories' | 'settings'>, key: string, expected: Revision, attempt: WriteAttempt = {}) {
     return this.execute(async op => {
+      const recovering = attempt.publicationBase !== undefined;
       await this.checkOnline(op);
       await this.publish(op, async (tx, marker) => {
         const ref = this.ref(group, key);
         const current = await tx.get(ref);
-        if (!current.exists()) return;
-        if (!matches(current, expected)) throw conflict();
+        if (!matches(current, expected)) throw recovering ? offline(true) : conflict();
         tx.delete(ref);
         this.advance(tx, marker);
+        op.check();
+        attempt.publicationBase ??= marker.data()?.revision ?? 0;
       });
     });
   }
 
-  async convertBooking(key: string, expected: Revision) {
+  async convertBooking(key: string, expected: Revision, operationId: string = crypto.randomUUID(), attempt: WriteAttempt = {}) {
     const id = 'booking_' + key;
     return this.execute(async op => {
       await this.checkOnline(op);
       const target = this.ref('bills', id);
-      const attempt = crypto.randomUUID();
+      const recovering = attempt.publicationBase !== undefined;
+      const confirmed = (bill: DocumentSnapshot) => {
+        const sourceVersion = attempt.sourceVersion ?? expected.snapshotId;
+        return bill.get('sourceBookingId') === key && (bill.get('createOperationId') === operationId
+          || (sourceVersion !== undefined && bill.get('versionId') === sourceVersion));
+      };
       try {
         await this.publish(op, async (tx, marker) => {
           const source = this.ref('bookings', key);
           const [booking, existing] = await Promise.all([tx.get(source), tx.get(target)]);
-          if (!booking.exists() && existing.get('sourceBookingId') === key) return;
-          if (existing.exists() || !matches(booking, expected) || !booking.exists()) throw conflict();
+          if (!booking.exists() && existing.exists() && confirmed(existing)) return;
+          if (existing.exists() || !booking.exists() || !matches(booking, expected)) throw recovering ? offline(true) : conflict();
           const { bookingCreatedAt, ...data } = booking.data();
+          attempt.sourceVersion ??= data.versionId;
           tx.set(target, {
             ...data, revision: 1, date: serverTimestamp(), sourceBookingId: key,
-            createOperationId: attempt, lastOperationId: attempt,
+            createOperationId: operationId, lastOperationId: operationId,
             createdAtServer: serverTimestamp(), updatedAt: serverTimestamp(),
           });
           tx.delete(source);
           this.advance(tx, marker);
+          op.check();
+          attempt.publicationBase ??= marker.data()?.revision ?? 0;
         });
       } catch (error) {
         if (sdkCode(error) !== 'permission-denied') throw error;
-        const existing = await getDocFromServer(target);
-        if (existing.get('sourceBookingId') !== key) throw error;
+        const existing = await this.readDocument(target);
+        const source = await this.readDocument(this.ref('bookings', key));
+        if (source.exists() || !existing.exists() || !confirmed(existing)) throw error;
       }
       return id;
     });

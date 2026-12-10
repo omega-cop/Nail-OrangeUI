@@ -1,24 +1,132 @@
 
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
+import { readFileSync } from 'node:fs';
+import { isIPv4 } from 'node:net';
+import { randomBytes } from 'node:crypto';
 import { getDevFirebaseOptions } from './lib/firebaseConfig.ts';
 
-export default defineConfig(({ mode }) => {
+const iphonePort = 3443;
+
+const labPath = '/__nail_pwa_lab.json';
+const labEvents = new Set(['install-start', 'installed', 'install-redundant', 'activate-start', 'controller-seen', 'blocked-unresponsive', 'blocked-busy']);
+
+function pwaRelease(buildId: string, workerFile: string, iphone: boolean): Plugin {
+  return {
+    name: 'nail-pwa-release',
+    generateBundle() {
+      const coordinator = readFileSync(new URL('./lib/pwa-update-worker.js', import.meta.url), 'utf8');
+      this.emitFile({ type: 'asset', fileName: workerFile,
+        source: `self.nailPwaBuildId = ${JSON.stringify(buildId)};\nself.nailPwaLab = ${iphone};\n${coordinator}` });
+    },
+    configurePreviewServer(server) {
+      const events: Array<{ at: string; kind: string; build?: string; resource?: string; status?: number; device: string }> = [];
+      server.middlewares.use((req, res, next) => {
+        const url = new URL(req.url ?? '/', 'http://localhost');
+        const { pathname } = url;
+        const record = (event: Omit<(typeof events)[number], 'at' | 'device'>) => {
+          events.push({ at: new Date().toISOString(), device: /iPhone|iPad/.test(req.headers['user-agent'] ?? '') ? 'iOS' : 'other', ...event });
+          if (events.length > 200) events.shift();
+        };
+        if (iphone && pathname === labPath) {
+          res.setHeader('Cache-Control', 'no-store');
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          if (req.method === 'GET') return res.end(JSON.stringify(events, null, 2));
+          const kind = url.searchParams.get('event') ?? '';
+          const build = url.searchParams.get('build') ?? '';
+          if (req.method === 'POST' && labEvents.has(kind) && /^[a-z0-9]+-[a-f0-9]{6}$/.test(build)) {
+            record({ kind, build });
+            res.statusCode = 204;
+          } else {
+            res.statusCode = 400;
+          }
+          return res.end();
+        }
+        const hashed = /^\/(?:assets\/[^/]+-[\w-]{8}\.[\w]+|pwa-update-[\w-]+\.js|workbox-[a-f\d]+\.js)$/.test(pathname);
+        if (iphone && (pathname === '/sw.js' || hashed) && (req.method === 'GET' || req.method === 'HEAD')) {
+          res.on('finish', () => record({ kind: 'asset-request', resource: pathname, status: res.statusCode }));
+        }
+        const mutable = /^\/(?:sw\.js|registerSW\.js|manifest\.webmanifest|index\.html)?$/.test(pathname);
+        if (mutable) res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+        else if (hashed) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        if (pathname === '/') {
+          const writeHead = res.writeHead;
+          res.writeHead = function (...args) {
+            if (args[0] === 200 || args[0] === 304) res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+            return Reflect.apply(writeHead, res, args);
+          } as typeof res.writeHead;
+        }
+        next();
+      });
+    },
+  };
+}
+
+export default defineConfig(({ mode, command, isPreview }) => {
     const root = process.cwd();
-    getDevFirebaseOptions(loadEnv(mode, root, 'VITE_FIREBASE_'));
+    const buildId = command === 'build'
+      ? Date.now().toString(36) + '-' + randomBytes(3).toString('hex')
+      : 'dev';
+    const workerFile = `pwa-update-${buildId}.js`;
+    const iphone = mode === 'iphone-emulator';
+    const iphoneHost = process.env.NAIL_IPHONE_HOST ?? '';
+    if (iphone) {
+      if ((command === 'serve' && !isPreview) || !isIPv4(iphoneHost) ||
+        !/^(127\.0\.0\.1$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(iphoneHost)) {
+        throw new Error('iphone-emulator chỉ dùng build/preview với NAIL_IPHONE_HOST là IPv4 nội bộ.');
+      }
+    } else {
+      getDevFirebaseOptions(loadEnv(mode, root, 'VITE_FIREBASE_'));
+    }
+
+    const preview = iphone && isPreview ? {
+      host: iphoneHost,
+      port: iphonePort,
+      strictPort: true,
+      https: {
+        cert: readFileSync(process.env.NAIL_IPHONE_TLS_CERT ?? ''),
+        key: readFileSync(process.env.NAIL_IPHONE_TLS_KEY ?? ''),
+      },
+      headers: {
+        'Content-Security-Policy': [
+          "default-src 'self'",
+          "connect-src 'self'",
+          "style-src 'self' 'unsafe-inline'",
+          "font-src 'self' data:",
+          "img-src 'self' data: blob:",
+          "object-src 'none'",
+          "base-uri 'self'",
+        ].join('; '),
+      },
+      proxy: {
+        '^/(identitytoolkit|securetoken)\\.googleapis\\.com/': { target: 'http://127.0.0.1:9099', changeOrigin: true },
+        '^/(v1/projects/demo-nail-orangeui/|google\\.firestore\\.v1\\.Firestore/)': {
+          target: 'http://127.0.0.1:8080',
+          changeOrigin: true,
+        },
+      },
+    } : undefined;
 
     return {
+      define: {
+        __IPHONE_EMULATOR_ORIGIN__: JSON.stringify(iphone ? `https://${iphoneHost}:${iphonePort}` : ''),
+        __PWA_BUILD_ID__: JSON.stringify(buildId),
+      },
+      build: iphone ? { outDir: 'dist-iphone' } : undefined,
+      preview,
       server: {
         port: 3000,
         host: 'localhost',
       },
       plugins: [
         react(),
+        pwaRelease(buildId, workerFile, iphone),
         VitePWA({
-          registerType: 'autoUpdate',
-          includeAssets: ['favicon.ico', 'pwa-512x512.png', 'masked-icon.svg'],
+          registerType: 'prompt',
+          injectRegister: false,
+          includeManifestIcons: false,
           manifest: {
             name: 'Hóa Đơn Nail Spa Pro',
             short_name: 'Nail Spa',
@@ -41,15 +149,19 @@ export default defineConfig(({ mode }) => {
                 type: 'image/png'
               },
               {
-                src: 'pwa-512x512.png',
+                src: 'pwa-maskable-512x512.png',
                 sizes: '512x512',
                 type: 'image/png',
-                purpose: 'any maskable'
+                purpose: 'maskable'
               }
             ]
           },
           workbox: {
              globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+             globIgnores: ['**/pwa-update-*.js'],
+             importScripts: [workerFile],
+             clientsClaim: true,
+             navigateFallbackDenylist: [/^\/(?:__\/auth\/|identitytoolkit\.googleapis\.com\/|securetoken\.googleapis\.com\/|google\.firestore\.v1\.Firestore\/|v1\/projects\/)/, /^\/__nail_pwa_lab\.json$/],
              cleanupOutdatedCaches: true,
              maximumFileSizeToCacheInBytes: 5000000
           }
