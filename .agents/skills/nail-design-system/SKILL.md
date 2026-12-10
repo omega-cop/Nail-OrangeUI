@@ -5,9 +5,19 @@ description: "Thiết kế, triển khai hoặc rà soát UI/UX của Nail-Orang
 
 # Nail Design System
 
-Thiết kế cho công việc hằng ngày tại Thảo Lê Nail Beauty. Ưu tiên theo thứ tự dễ hiểu, dễ thao tác, nhanh, nhất quán và đẹp. Dùng nền kem, điểm nhấn đỏ đậm, chữ Bai Jamjuree và lớp kính có chủ đích. Thiết kế mobile-first, giữ nội dung nghiệp vụ rõ ràng trên iPhone và tận dụng không gian ở desktop.
+Thiết kế cho công việc hằng ngày tại Thảo Lê Nail Beauty. Ưu tiên theo thứ tự dễ hiểu, dễ thao tác, nhanh, nhất quán và đẹp. Từ UI-02B-R1, dùng lớp nền App Shell đỏ đậm, mặt nội dung kem và chữ Bai Jamjuree. Dùng chữ kem trên nền đỏ và chữ nâu đậm trên nội dung kem. Thiết kế mobile-first, giữ nội dung nghiệp vụ rõ ràng trên iPhone và tận dụng không gian ở desktop.
+
+## Hướng màu UI-02B-R1
+
+- Dùng token `shell` #850C0E, `shell-depth` #610709 và `on-shell` #FFF9F2 cho App Shell. Dùng `surface` #FFF9F2, `surface-secondary` #F5EAE2 và `text-main` #30201F cho khối làm việc.
+- Để lộ nền đỏ giữa các khối kem, ưu tiên radius 24 px cho khối lớn. Tiêu đề trang ở trên nền đỏ, nội dung và điều khiển nghiệp vụ đặt trên mặt kem. Giữ form, hộp thoại và số liệu trên nền đặc.
+- Từ UI-02B-R3, điều hướng mobile dùng Clear Liquid Glass trung tính. Để màu phía sau xuyên qua, dùng viền phản chiếu và chữ than đậm. Chỉ báo active trượt là capsule kính sáng trung tính. Giữ nền trắng đặc khi thiếu backdrop-filter, vùng chạm tối thiểu 44 px và tắt chuyển động theo `prefers-reduced-motion`. Dùng bốn icon Phosphor qua import từng icon, weight regular khi mặc định và fill khi active.
+- Áp dụng bố cục mới cho App Shell, Tổng quan, danh sách hóa đơn và form tạo/sửa. Các màn hình nghiệp vụ khác dùng nền nội dung tương thích trong shell chung và giữ cấu trúc hiện tại.
 
 ## Phạm vi
+
+- Dùng danh sách Hóa đơn trong `BillList` làm chuẩn cho Lịch hẹn và các danh sách giao dịch được duyệt. Tái sử dụng segmented control, nhóm ngày, hàng phẳng có divider, cột tiền đỏ đậm, nút ba chấm và nút tạo theo ngữ cảnh. Giữ vùng cuộn cuối và focus đủ chỗ cho FAB và điều hướng mobile.
+- Đặt thông tin riêng của giao dịch trong hàng dùng chung. Với Lịch hẹn, để tên khách xuống dòng, hiển thị ngày giờ, dịch vụ, ghi chú và phần trăm tiến độ có nhãn truy cập. Giữ nguyên phép tính và thao tác nghiệp vụ của mỗi loại giao dịch.
 
 - Đọc `AGENTS.md` của repo và xác định phạm vi được duyệt. Với yêu cầu review, ghi nhận vấn đề và bằng chứng. Với yêu cầu triển khai, ưu tiên token, component, icon và breakpoint đang có.
 - Bảo vệ Authentication, Firebase, Firestore, Security Rules, schema, repository, Local Storage, migration, JSON import/export, cách ly UID, logic hóa đơn, lịch hẹn, tính tiền và doanh thu, vòng đời service worker, Auto Update và cấu hình DEV/PROD. Báo cáo và chờ phê duyệt nếu thiết kế cần thay đổi các ranh giới này.

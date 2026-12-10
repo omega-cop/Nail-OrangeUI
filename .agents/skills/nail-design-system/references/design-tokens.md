@@ -8,15 +8,18 @@
 | Primary Dark | `--color-primary-dark` | `primary-dark` | #610709 |
 | Primary Accent | `--color-primary-accent` | `primary-accent` | #A52228 |
 | Primary Light | `--color-primary-light` | `primary-light` | #F5DCDC |
-| Background | `--color-background` | `background` | #FFF9F2 |
-| Surface | `--color-surface` | `surface` | #FFFCF8 |
+| App Shell | `--color-shell` | Dùng trong CSS shell | #850C0E |
+| Nền sâu của shell | `--color-shell-depth` | Dùng trong CSS shell | #610709 |
+| Chữ và icon trên shell | `--color-on-shell` | Dùng trong CSS shell | #FFF9F2 |
+| Nền trường và các màn ngoài shell | `--color-background` | `background` | #FFF9F2 |
+| Surface | `--color-surface` | `surface` | #FFF9F2 |
 | Surface Secondary | `--color-surface-secondary` | `secondary` | #F5EAE2 |
 | Text Primary | `--color-text-primary` | `text-main` | #30201F |
 | Text Secondary | `--color-text-secondary` | `text-light` | #796B66 |
 | Border | `--color-border` | `border` | #E8D9D2 |
 | On Primary | `--color-on-primary` | `on-primary` | #FFF9F2 |
 
-- Dùng `bg-background` cho nền, `bg-surface` cho nội dung và `bg-secondary` cho vùng hỗ trợ. Giới hạn gradient `bg-brand` đỏ đậm cho điểm nhấn mạnh như thẻ doanh thu chính hiện có.
+- Dùng `--color-shell` cho lớp nền App Shell, `bg-surface` cho các khối nội dung và `bg-secondary` cho vùng hỗ trợ. Dùng `bg-background` cho trường nhập và các màn ngoài shell. Trên Dashboard, dùng số doanh thu đỏ trong khối kem. Dành gradient cho phản chiếu kính và các trường hợp đã có yêu cầu riêng.
 - Nút chính dùng `bg-primary text-on-primary`, `hover:bg-primary-hover` và `active:bg-primary-pressed`. Nút phụ dùng `bg-secondary text-text-main` cùng `secondary-hover` và `secondary-pressed`. Dùng `selected` với chữ hoặc dấu nhận biết lựa chọn. Dùng `disabled` và `on-disabled` cho trạng thái vô hiệu, kèm thuộc tính phù hợp.
 - `border` và `divider` dùng để phân nhóm. Dùng `control` khi viền là dấu hiệu nhận biết điều khiển. Dùng `focus` cho outline bàn phím, `icon` cho icon phụ và `muted-strong` cho chữ phụ trên nền nhuộm màu.
 - Ghép `success`, `warning`, `error`, `info` với nền `*-surface` tương ứng và thông điệp hoặc icon có tên truy cập. Giữ các màu cảnh báo, huy chương và biến thể mẫu hóa đơn đúng vai trò. Loại màu cam thương hiệu cũ khỏi UI mới. Giữ ID mẫu hóa đơn khi thay cách trình bày.

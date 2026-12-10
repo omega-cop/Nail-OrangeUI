@@ -5,12 +5,17 @@
     --color-primary-accent: 165 34 40; /* #A52228 */
     --color-primary-light: 245 220 220; /* #F5DCDC */
     --color-background: 255 249 242; /* #FFF9F2 */
-    --color-surface: 255 252 248; /* #FFFCF8 */
+    --color-surface: 255 249 242; /* #FFF9F2 */
     --color-surface-secondary: 245 234 226; /* #F5EAE2 */
     --color-text-primary: 48 32 31; /* #30201F */
     --color-text-secondary: 121 107 102; /* #796B66 */
     --color-border: 232 217 210; /* #E8D9D2 */
     --color-on-primary: 255 249 242; /* #FFF9F2 */
+    --color-shell: var(--color-primary);
+    --color-shell-depth: var(--color-primary-dark);
+    --color-on-shell: var(--color-on-primary);
+    --color-nav-glass: var(--color-paper);
+    --color-on-nav-glass: 35 35 35;
 
     --color-icon: var(--color-text-secondary);
     --color-text-muted-strong: 106 89 82;
@@ -69,6 +74,8 @@
     --glass-card-blur: 12px;
     --glass-highlight: rgb(var(--color-paper) / 0.7);
     --glass-shadow: var(--shadow-card);
+    --nav-glass-opacity: .58;
+    --nav-glass-filter: blur(18px) saturate(110%);
     --motion-fast: 150ms;
     --motion-normal: 200ms;
     --motion-slow: 300ms;

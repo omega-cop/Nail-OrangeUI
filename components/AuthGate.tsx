@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import App from '../App';
-import { usingCloudData } from '../lib/firebase';
+import { usingCloudData, usingDataEmulator } from '../lib/firebase';
 import { SessionDraftContext } from '../hooks/useSessionDraft';
 import { useUpdateBlocker } from '../lib/pwaUpdate';
 import {
@@ -32,7 +32,10 @@ function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="grid min-h-screen place-items-center p-4">
       <section className={cardStyle} aria-labelledby="auth-title">
-        <p className="mb-1 text-sm font-semibold text-primary">Nail Spa</p>
+        <p className="mb-1 text-sm font-semibold text-primary">
+          Nail Spa
+          {usingDataEmulator && <span className="emulator-indicator ml-2">Firebase Emulator</span>}
+        </p>
         <h1 id="auth-title" className="mb-5 text-2xl font-bold text-text-main">{title}</h1>
         {children}
       </section>

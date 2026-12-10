@@ -4,6 +4,8 @@ Dùng kính để phân lớp các điều khiển nổi khỏi nội dung. Hư�
 
 ## Nền tảng hiện có
 
+[index.css](../../../../index.css) dùng Clear Liquid Glass cho capsule nổi trên mobile. Dùng nền kính trắng trung tính với độ phủ 58%, blur 18 px và saturation 110%. Màu nhìn thấy đến từ nội dung phía sau. Giữ chữ và icon than đậm #232323 trên cả nền đỏ và kem. Phản chiếu góc, viền trong và bóng trung tính tạo chiều sâu. Chỉ báo active là capsule kính trung tính trượt theo mục chọn. Khi thiếu backdrop-filter, dùng nền trắng đặc với cùng màu chữ và dấu hiệu active.
+
 [index.css](../../../../index.css) dùng `.glass` cho header với `--glass-opacity: 0.82`, `--glass-blur: 10px` và `.glass-card` cho thanh điều hướng với `--glass-card-opacity: 0.9`, `--glass-card-blur: 12px`. Các lớp dùng chung `--glass-highlight`, `--glass-shadow` và có khai báo `-webkit-backdrop-filter`. Đây là nền tảng UI-01. Xem biên bản tiến độ để biết bề mặt nào được duyệt nâng cấp.
 
 ## Các cấp đề xuất cho phần được duyệt

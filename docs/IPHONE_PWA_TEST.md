@@ -2,6 +2,17 @@
 
 Dùng Windows với Node 24, JDK 21 trên PATH và PowerShell tại thư mục repo. Kết nối Windows và iPhone vào cùng mạng Wi-Fi nội bộ tin cậy. Dùng tài khoản và dữ liệu giả. HTTPS chỉ công bố trên địa chỉ Wi-Fi của Windows, còn cổng Auth 9099 và Firestore 8080 vẫn ở loopback. Không thiết lập chuyển tiếp cổng trên router.
 
+## Chế độ phát triển chung cho desktop và iPhone
+
+Để dùng Hot Reload, chạy một Vite dev server tại `https://<IP-Windows>:3002/` và mở đúng địa chỉ này trên cả hai thiết bị. Chuẩn bị IP và chứng chỉ theo mục 1. Mỗi máy dùng IP và chứng chỉ riêng. Giữ các tệp khóa ngoài repo và dùng lại CA đã cài trên thiết bị khi cấp lại chứng chỉ cho IP mới.
+
+1. Khởi chạy Auth và Firestore Emulator bằng `npm.cmd run emulators:v2` nếu chưa chạy. Dùng tài khoản giả đã xác minh của Emulator trên máy đang phục vụ.
+2. Trong cửa sổ đã đặt `NAIL_IPHONE_HOST`, `NAIL_IPHONE_TLS_CERT` và `NAIL_IPHONE_TLS_KEY`, chạy `npm.cmd run dev -- --mode iphone-emulator`. Cổng dev của chế độ này là 3002. Vite chuyển tiếp Auth và Firestore qua cùng origin và dùng WebSocket bảo mật cho Hot Reload.
+3. Nếu Windows Firewall chặn thiết bị, tạo quy tắc TCP 3002 cho đúng IP LAN và giao diện Wi-Fi. Giới hạn địa chỉ từ xa vào IP của iPhone hoặc subnet Wi-Fi tin cậy và chọn profile đang hoạt động. Có thể dùng mẫu quy tắc ở mục 2 với tên và cổng dành riêng cho chế độ dev.
+4. Trên desktop và iPhone, tin cậy CA thử nghiệm nếu chưa cài, rồi mở cùng URL LAN HTTPS. Dừng Vite cũ nếu đang chiếm cổng hoặc đang phục vụ một origin khác cho cùng buổi thử.
+
+Chế độ dev có Hot Reload và giữ cơ chế hiện tại của Vite là không đăng ký service worker. Khi cần kiểm tra cài đặt Standalone, offline hoặc cập nhật PWA, dừng dev rồi dùng bản build/preview ở mục 2. Hai chế độ dùng chung Auth và Firestore Emulator đang chạy trên máy.
+
 ## 1. Xác định IP và tạo chứng chỉ
 
 Chạy hai lệnh dưới đây để tìm giao diện Wi-Fi, IPv4 và profile mạng trên Windows. Ở iPhone, mở **Cài đặt → Wi-Fi**, chạm nút thông tin cạnh mạng đang dùng và ghi lại địa chỉ IP của iPhone. Dùng mạng Windows có profile **Private** cho quy tắc tường lửa ở bước sau.

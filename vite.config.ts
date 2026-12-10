@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { getDevFirebaseOptions } from './lib/firebaseConfig.ts';
 
 const iphonePort = 3443;
+const iphoneDevPort = 3002;
 
 const labPath = '/__nail_pwa_lab.json';
 const labEvents = new Set(['install-start', 'installed', 'install-redundant', 'activate-start', 'controller-seen', 'blocked-unresponsive', 'blocked-busy']);
@@ -72,23 +73,35 @@ export default defineConfig(({ mode, command, isPreview }) => {
     const workerFile = `pwa-update-${buildId}.js`;
     const iphone = mode === 'iphone-emulator';
     const iphoneHost = process.env.NAIL_IPHONE_HOST ?? '';
+    const iphoneDev = iphone && command === 'serve' && !isPreview;
     if (iphone) {
-      if ((command === 'serve' && !isPreview) || !isIPv4(iphoneHost) ||
+      if (!isIPv4(iphoneHost) ||
         !/^(127\.0\.0\.1$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(iphoneHost)) {
-        throw new Error('iphone-emulator chỉ dùng build/preview với NAIL_IPHONE_HOST là IPv4 nội bộ.');
+        throw new Error('iphone-emulator yêu cầu NAIL_IPHONE_HOST là IPv4 nội bộ.');
       }
     } else {
       getDevFirebaseOptions(loadEnv(mode, root, 'VITE_FIREBASE_'));
     }
 
-    const preview = iphone && isPreview ? {
+    const iphoneConnection = iphone && command === 'serve' ? {
       host: iphoneHost,
-      port: iphonePort,
       strictPort: true,
       https: {
         cert: readFileSync(process.env.NAIL_IPHONE_TLS_CERT ?? ''),
         key: readFileSync(process.env.NAIL_IPHONE_TLS_KEY ?? ''),
       },
+      proxy: {
+        '^/(identitytoolkit|securetoken)\\.googleapis\\.com/': { target: 'http://127.0.0.1:9099', changeOrigin: true },
+        '^/(v1/projects/demo-nail-orangeui/|google\\.firestore\\.v1\\.Firestore/)': {
+          target: 'http://127.0.0.1:8080',
+          changeOrigin: true,
+        },
+      },
+    } : undefined;
+
+    const preview = iphoneConnection && isPreview ? {
+      ...iphoneConnection,
+      port: iphonePort,
       headers: {
         'Content-Security-Policy': [
           "default-src 'self'",
@@ -100,23 +113,16 @@ export default defineConfig(({ mode, command, isPreview }) => {
           "base-uri 'self'",
         ].join('; '),
       },
-      proxy: {
-        '^/(identitytoolkit|securetoken)\\.googleapis\\.com/': { target: 'http://127.0.0.1:9099', changeOrigin: true },
-        '^/(v1/projects/demo-nail-orangeui/|google\\.firestore\\.v1\\.Firestore/)': {
-          target: 'http://127.0.0.1:8080',
-          changeOrigin: true,
-        },
-      },
     } : undefined;
 
     return {
       define: {
-        __IPHONE_EMULATOR_ORIGIN__: JSON.stringify(iphone ? `https://${iphoneHost}:${iphonePort}` : ''),
+        __IPHONE_EMULATOR_ORIGIN__: JSON.stringify(iphone ? `https://${iphoneHost}:${iphoneDev ? iphoneDevPort : iphonePort}` : ''),
         __PWA_BUILD_ID__: JSON.stringify(buildId),
       },
       build: iphone ? { outDir: 'dist-iphone' } : undefined,
       preview,
-      server: {
+      server: iphoneDev ? { ...iphoneConnection, port: iphoneDevPort } : {
         port: 3000,
         host: 'localhost',
       },

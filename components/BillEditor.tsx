@@ -373,14 +373,14 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
   }, []);
 
   return (
-    <form onSubmit={handleSubmit} onChangeCapture={() => setDirty(true)} className="invoice-editor"
+    <form onSubmit={handleSubmit} onChangeCapture={() => setDirty(true)} className={isBooking ? 'invoice-editor' : 'invoice-editor invoice-editor--refined'}
       data-keyboard-open={keyboardOpen ? 'true' : undefined}>
-      <h2 className="mb-5 text-2xl font-bold tracking-tight sm:mb-7 sm:text-4xl">
+      <h2 className={isBooking ? 'mb-5 text-2xl font-bold tracking-tight sm:mb-7 sm:text-4xl' : 'workspace-title mb-5 sm:mb-7'}>
         {isBooking ? (bill ? 'Chỉnh sửa lịch hẹn' : 'Tạo lịch hẹn') : (bill ? 'Chỉnh sửa hóa đơn' : 'Tạo hóa đơn')}
       </h2>
       <div className="invoice-layout">
-        <div className="min-w-0 space-y-4">
-        <section aria-label="Thông tin khách hàng" className="rounded-2xl border border-border bg-surface px-4 sm:px-5">
+        <div className={isBooking ? 'min-w-0 space-y-4' : 'workspace-surface invoice-fields min-w-0 space-y-4'}>
+        <section aria-label="Thông tin khách hàng" className="invoice-section rounded-2xl border border-border bg-surface px-4 sm:px-5">
             <button
               type="button"
               onClick={() => setIsCustomerInfoOpen(!isCustomerInfoOpen)}
@@ -392,7 +392,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
             </button>
 
             {isCustomerInfoOpen && (
-              <div className="space-y-4 pb-4">
+              <div className="invoice-customer-fields space-y-4 pb-4">
                   <div className="relative" onBlur={handleBlur}>
                   <label htmlFor="customerName" className="block text-sm font-medium text-text-main mb-1 pl-1">Tên Khách Hàng</label>
                   <input
@@ -476,7 +476,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
                 </div>
             )}
         </section>
-        <section aria-labelledby="invoice-services" className="rounded-2xl border border-border bg-surface px-4 py-4 sm:px-5">
+        <section aria-labelledby="invoice-services" className="invoice-section invoice-services rounded-2xl border border-border bg-surface px-4 py-4 sm:px-5">
           <h3 id="invoice-services" className="text-lg font-bold">Dịch vụ</h3>
           <div className="mt-2 divide-y divide-divider">
             {items.map((item, index) => {
@@ -490,20 +490,26 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
                       <label htmlFor={`invoice-service-${index}`} className="block text-sm font-semibold text-muted-strong">
                         Dịch vụ {index + 1}
                       </label>
-                      <select id={`invoice-service-${index}`} value={item.serviceId} onChange={event => handleItemChange(index, event.target.value)}
-                        required className={inputBaseClasses}>
-                        {serviceOptions}
-                      </select>
+                      <div className="invoice-select">
+                        <select id={`invoice-service-${index}`} value={item.serviceId} onChange={event => handleItemChange(index, event.target.value)}
+                          required className={inputBaseClasses}>
+                          {serviceOptions}
+                        </select>
+                        {!isBooking && <ChevronDownIcon className="invoice-select-icon" aria-hidden="true" />}
+                      </div>
                     </div>
                     {hasVariants && (
                       <div>
                         <label htmlFor={`invoice-variant-${index}`} className="block text-sm font-semibold text-muted-strong">Biến thể</label>
-                        <select id={`invoice-variant-${index}`} value={item.variantName || ''} onChange={event => handleVariantChange(index, event.target.value)}
-                          className={inputBaseClasses}>
-                          {serviceDef?.variants?.map(variant => (
-                            <option key={variant.id} value={variant.name}>{variant.name} ({formatCurrency(variant.price)})</option>
-                          ))}
-                        </select>
+                        <div className="invoice-select">
+                          <select id={`invoice-variant-${index}`} value={item.variantName || ''} onChange={event => handleVariantChange(index, event.target.value)}
+                            className={inputBaseClasses}>
+                            {serviceDef?.variants?.map(variant => (
+                              <option key={variant.id} value={variant.name}>{variant.name} ({formatCurrency(variant.price)})</option>
+                            ))}
+                          </select>
+                          {!isBooking && <ChevronDownIcon className="invoice-select-icon" aria-hidden="true" />}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -527,13 +533,13 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
               );
             })}
           </div>
-          <button type="button" onClick={addItem} className="mt-2 min-h-11 w-full rounded-xl border border-control px-4 py-2 text-sm font-bold text-primary hover:bg-selected">
+          <button type="button" onClick={addItem} className="invoice-add-service mt-2 min-h-11 w-full rounded-xl border border-control px-4 py-2 text-sm font-bold text-primary hover:bg-selected">
             <span aria-hidden="true" className="mr-1 text-lg">+</span> Thêm dịch vụ
           </button>
         </section>
         </div>
         <aside className="invoice-summary" aria-label="Tổng tiền và lưu">
-          <section className="rounded-2xl border border-border bg-surface px-4 py-4 sm:px-5 lg:rounded-none lg:border-0 lg:bg-transparent">
+          <section className="invoice-section invoice-payment rounded-2xl border border-border bg-surface px-4 py-4 sm:px-5 lg:rounded-none lg:border-0 lg:bg-transparent">
             <h3 className="text-lg font-bold">Thanh toán</h3>
             <label htmlFor="invoice-discount" className="mt-3 block text-sm font-semibold">Giảm giá</label>
             <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] rounded-lg field-edge bg-background">

@@ -99,16 +99,16 @@ const Dashboard: React.FC<DashboardProps> = ({ bills, onViewRevenueHistory, onAd
   }, [bills, businessTotals, businessToday]);
 
   return (
-    <div className="space-y-7 sm:space-y-9">
-      <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">Tổng quan</h2>
-      <section aria-label="Tổng hợp doanh thu" className="overview-summary">
-        <div className="overview-today bg-brand text-on-primary">
+    <div className="space-y-6 sm:space-y-8">
+      <h2 className="workspace-title">Tổng quan</h2>
+      <section aria-label="Tổng hợp doanh thu" className="workspace-surface overview-summary">
+        <div className="overview-today">
           <div className="min-w-0">
-            <h3 className="text-sm font-medium">Doanh thu hôm nay</h3>
-            <p className="overview-amount font-bold tabular-nums tracking-tight">{formatCurrency(revenueToday)}</p>
+            <h3 className="text-sm font-semibold text-muted-strong">Doanh thu hôm nay</h3>
+            <p className="overview-amount font-bold tabular-nums tracking-tight text-primary">{formatCurrency(revenueToday)}</p>
           </div>
           <button type="button" onClick={onAddBill}
-            className="min-h-11 inline-flex items-center justify-center gap-2 rounded-xl bg-on-primary px-4 text-sm font-bold text-primary hover:bg-selected transition-colors">
+            className="workspace-action min-h-11 inline-flex items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-sm font-bold text-on-primary hover:bg-primary-hover">
             <span aria-hidden="true" className="text-lg leading-none">+</span> Tạo hóa đơn
           </button>
         </div>
@@ -124,22 +124,22 @@ const Dashboard: React.FC<DashboardProps> = ({ bills, onViewRevenueHistory, onAd
         </dl>
       </section>
 
-      <section aria-labelledby="revenue-chart-title" className="rounded-3xl bg-surface border border-border p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-4">
+      <section aria-labelledby="revenue-chart-title" className="workspace-surface">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-2 sm:mb-4">
           <div>
             <h3 id="revenue-chart-title" className="text-lg font-bold sm:text-xl">Biểu đồ doanh thu</h3>
-            <p className="text-sm text-muted-strong mt-0.5">7 ngày gần đây</p>
+            <p className="mt-0.5 text-sm text-muted-strong">7 ngày gần đây</p>
           </div>
           <button type="button" onClick={onViewRevenueHistory}
-            className="min-h-11 inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl text-sm font-semibold text-primary px-2 hover:bg-selected transition-colors">
+            className="workspace-action min-h-11 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full text-sm font-semibold text-primary px-3 hover:bg-selected">
             Lịch doanh thu <span aria-hidden="true">→</span>
           </button>
         </div>
         {bills.length > 0 ? (
           <div className="h-56 sm:h-72 min-w-0" role="group" aria-label="Doanh thu từng ngày trong 7 ngày gần đây">
               <ResponsiveContainer>
-                  <BarChart data={weeklyChartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--color-chart-grid) / 0.24)" vertical={false}/>
+                  <BarChart accessibilityLayer data={weeklyChartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                      <CartesianGrid stroke="rgb(var(--color-chart-grid) / 0.24)" vertical={false}/>
                       <XAxis 
                         dataKey="name" 
                         stroke="rgb(var(--color-chart-axis))"
@@ -147,10 +147,11 @@ const Dashboard: React.FC<DashboardProps> = ({ bills, onViewRevenueHistory, onAd
                         fontSize={12} 
                         tickLine={false} 
                         axisLine={false} 
+                        tickFormatter={(value: string) => value.replace(/^Th(?:ứ)?\s+/i, 'T')}
                         dy={10} 
                         fontWeight={500}
                       />
-                      <YAxis width={48}
+                      <YAxis width={40}
                         stroke="rgb(var(--color-chart-axis))"
                         tick={{ fill: 'rgb(var(--color-chart-axis))' }}
                         fontSize={11} 
@@ -170,8 +171,8 @@ const Dashboard: React.FC<DashboardProps> = ({ bills, onViewRevenueHistory, onAd
                         dataKey="revenue" 
                         fill="rgb(var(--color-chart-series))"
                         name="Doanh thu" 
-                        radius={[6, 6, 6, 6]} 
-                        barSize={24} 
+                        radius={[6, 6, 2, 2]}
+                        maxBarSize={40}
                       />
                   </BarChart>
               </ResponsiveContainer>

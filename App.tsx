@@ -12,10 +12,14 @@ import Dashboard from './components/Dashboard';
 import ServiceManager from './components/ServiceManager';
 import CustomerList from './components/CustomerList';
 import RevenueCalendar from './components/RevenueCalendar';
-import { ListBulletIcon, TagIcon, HomeIcon, UsersIcon, CloudArrowDownIcon, Cog6ToothIcon, SwatchIcon, BellIcon, ArrowRightOnRectangleIcon, CheckIcon, TrashIcon } from './components/icons';
+import { HouseIcon } from '@phosphor-icons/react/dist/csr/House';
+import { ReceiptIcon } from '@phosphor-icons/react/dist/csr/Receipt';
+import { TagIcon } from '@phosphor-icons/react/dist/csr/Tag';
+import { UsersThreeIcon } from '@phosphor-icons/react/dist/csr/UsersThree';
+import { UsersIcon, CloudArrowDownIcon, Cog6ToothIcon, SwatchIcon, BellIcon, ArrowRightOnRectangleIcon, CheckIcon, TrashIcon } from './components/icons';
 import { formatSpecificDateTime } from './utils/dateUtils';
 import { accountStorageKey } from './lib/accountStorage';
-import { usingCloudData } from './lib/firebase';
+import { usingCloudData, usingDataEmulator } from './lib/firebase';
 import type { useCloudWorkspace, ActionResult } from './hooks/useCloudWorkspace';
 import { observedVersion } from './lib/data/observedVersion';
 import type { Revision } from './lib/data/firestoreRepositoryV2';
@@ -23,10 +27,10 @@ import { useSessionDraft } from './hooks/useSessionDraft';
 import { appBuildId } from './lib/pwaUpdate';
 
 const workspaceNavigation = [
-  { view: 'dashboard', label: 'Tổng quan', Icon: HomeIcon },
-  { view: 'list', label: 'Hóa đơn', Icon: ListBulletIcon },
+  { view: 'dashboard', label: 'Tổng quan', Icon: HouseIcon },
+  { view: 'list', label: 'Hóa đơn', Icon: ReceiptIcon },
   { view: 'services', label: 'Dịch vụ', Icon: TagIcon },
-  { view: 'customers', label: 'Khách hàng', Icon: UsersIcon },
+  { view: 'customers', label: 'Khách hàng', Icon: UsersThreeIcon },
 ] as const;
 
 export type AppProps = { uid: string; onOpenAccount: () => void; sessionLocked?: boolean };
@@ -724,11 +728,12 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
         <button type="button" onClick={openShopNameEditor} className="app-rail-brand" title="Đổi tên tiệm">
           <span className="block break-words">{shopName}</span>
         </button>
-        <nav aria-label="Điều hướng chính" className="app-destinations">
+        <nav aria-label="Điều hướng chính" className="app-destinations"
+          style={{ '--active-destination': workspaceNavigation.findIndex(({ view }) => view === activeDestination) } as React.CSSProperties}>
           {workspaceNavigation.map(({ view, label, Icon }) => (
             <button key={view} type="button" onClick={() => setCurrentView(view)}
               aria-current={activeDestination === view ? 'page' : undefined} className="app-destination">
-              <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <Icon className="h-[1.375rem] w-[1.375rem] shrink-0" weight={activeDestination === view ? 'fill' : 'regular'} aria-hidden="true" />
               <span>{label}</span>
             </button>
           ))}
@@ -741,19 +746,20 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
             className="min-w-0 min-h-11 text-left text-base font-bold tracking-tight truncate lg:hidden">
             {shopName}
           </button>
+          {usingDataEmulator && <span className="emulator-indicator ml-auto">Firebase Emulator</span>}
           <div ref={settingsMenuRef} className="relative">
             <button
               onClick={() => setIsSettingsMenuOpen(prev => !prev)}
-              className="flex min-h-11 items-center gap-2 rounded-xl px-2.5 sm:px-3 text-sm font-semibold hover:text-primary hover:bg-selected transition-colors"
+              className="app-settings-button flex min-h-11 items-center gap-2 rounded-full px-2.5 sm:px-3 text-sm font-semibold transition-colors"
               aria-expanded={isSettingsMenuOpen}
               aria-label="Cài đặt"
               title="Cài đặt"
             >
-              <Cog6ToothIcon className="h-5 w-5 text-primary" />
+              <Cog6ToothIcon className="h-5 w-5" />
               <span>Cài đặt</span>
             </button>
             {isSettingsMenuOpen && (
-              <div className="absolute right-0 mt-2 w-64 bg-surface rounded-3xl shadow-floating z-20 overflow-hidden ring-1 ring-shade/5 animate-in fade-in slide-in-from-top-2 duration-200">
+              <div className="app-toolbar-menu absolute right-0 mt-2 w-64 rounded-2xl z-20 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-200">
                 <div className="p-2">
                   <div className="px-3 py-2 text-[10px] font-bold text-icon uppercase tracking-wider">
                     Dữ liệu
@@ -833,7 +839,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
               </section>}
             </div>
           )}
-          <div className={cloud?.viewLoading ? 'invisible' : undefined}>
+          <div data-workspace-view={currentView} className={cloud?.viewLoading ? 'invisible' : undefined}>
             {(!cloud || cloud.ready) && renderView()}
           </div>
         </main>

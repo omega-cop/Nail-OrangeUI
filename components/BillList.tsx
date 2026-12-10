@@ -6,7 +6,7 @@ import { businessDate } from '../lib/data/businessDates';
 import { observedVersion, withObservedVersion } from '../lib/data/observedVersion';
 import type { FirestoreV2Repository, Revision, SaleGroup } from '../lib/data/firestoreRepositoryV2';
 import { usePagedSales } from '../hooks/usePagedSales';
-import { PencilIcon, TrashIcon, PlusIcon, MagnifyingGlassIcon, CalendarDaysIcon, XMarkIcon, ArrowUpIcon, ClockIcon, ArrowRightOnRectangleIcon, CheckIcon } from './icons';
+import { PencilIcon, TrashIcon, PlusIcon, MagnifyingGlassIcon, CalendarDaysIcon, XMarkIcon, ArrowUpIcon } from './icons';
 import { formatCurrency, formatDateTime, getBillDateCategory } from '../utils/dateUtils';
 import BillViewModal from './BillViewModal';
 
@@ -49,7 +49,7 @@ const BillSkeleton = () => (
     </div>
 );
 
-// New Component: Circular Progress Timer for Booking
+// Booking progress uses the existing elapsed-time calculation.
 const BookingProgress: React.FC<{ targetDate: string, createdAt?: string }> = ({ targetDate, createdAt }) => {
     const [percentage, setPercentage] = useState(0);
     const [color, setColor] = useState('text-info');
@@ -100,41 +100,13 @@ const BookingProgress: React.FC<{ targetDate: string, createdAt?: string }> = ({
         return () => clearInterval(interval);
     }, [targetDate, createdAt]);
 
-    // SVG parameters
-    const radius = 20;
-    const stroke = 3;
-    const normalizedRadius = radius - stroke * 2;
-    const circumference = normalizedRadius * 2 * Math.PI;
-    const strokeDashoffset = circumference - (percentage / 100) * circumference;
-
     return (
-        <div className="relative w-12 h-12 flex items-center justify-center">
-            <svg height={radius * 2} width={radius * 2} className="transform -rotate-90">
-                <circle
-                    stroke="rgb(var(--color-divider))"
-                    strokeWidth={stroke}
-                    fill="transparent"
-                    r={normalizedRadius}
-                    cx={radius}
-                    cy={radius}
-                />
-                <circle
-                    stroke="currentColor"
-                    fill="transparent"
-                    strokeWidth={stroke}
-                    strokeDasharray={circumference + ' ' + circumference}
-                    style={{ strokeDashoffset, transition: 'stroke-dashoffset var(--motion-slow) var(--motion-ease)' }}
-                    strokeLinecap="round"
-                    r={normalizedRadius}
-                    cx={radius}
-                    cy={radius}
-                    className={color}
-                />
-            </svg>
-             {/* Optional: Add a small dot or icon in center if needed, or keep clean */}
-            <div className={`absolute inset-0 flex items-center justify-center text-[10px] font-bold ${color}`}>
-                 {Math.round(percentage)}%
-            </div>
+        <div role="progressbar" aria-label="Tiến độ đến lịch hẹn" aria-valuenow={Math.round(percentage)}
+          className={`flex items-center gap-1 text-xs font-semibold tabular-nums ${color}`}>
+            <span aria-hidden="true" className="h-1 w-6 overflow-hidden rounded-full bg-divider">
+                <span className="block h-full rounded-full bg-current" style={{ width: `${percentage}%` }} />
+            </span>
+            <span aria-hidden="true">{Math.round(percentage)}%</span>
         </div>
     );
 };
@@ -160,7 +132,7 @@ const BillList: React.FC<BillListProps> = ({
   const [viewingBill, setViewingBill] = useState<Bill | null>(null);
   const [previews, setPreviews] = useState(new Map<string, ServiceItem[]>());
   const [showScrollTop, setShowScrollTop] = useState(false);
-  const [openInvoiceActions, setOpenInvoiceActions] = useState<string | null>(null);
+  const [openSaleActions, setOpenSaleActions] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [deleteType, setDeleteType] = useState<'bill' | 'booking'>('bill');
   const deleteVersion = useRef<Revision>();
@@ -254,7 +226,7 @@ const BillList: React.FC<BillListProps> = ({
   }
 
   const handleTabSwitch = (tab: 'bills' | 'bookings') => {
-    setOpenInvoiceActions(null);
+    setOpenSaleActions(null);
       setActiveTab(tab);
       if (onTabChange) onTabChange(tab);
   };
@@ -360,30 +332,33 @@ const BillList: React.FC<BillListProps> = ({
     };
   }, [hasMore, isLoadingMore, remote.loading, remote.next, serverRepository]);
 
-  const categories = activeTab === 'bills' ? Object.keys(groupedBills) : Object.keys(groupedBookings);
+  const isBookingTab = activeTab === 'bookings';
+  const saleLabel = isBookingTab ? 'lịch hẹn' : 'hóa đơn';
+  const categories = Object.keys(isBookingTab ? groupedBookings : groupedBills);
 
   return (
     <div className="sales-list space-y-5">
       <header className="md:pr-48">
-        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">
+        <h2 className="workspace-title">
           {activeTab === 'bills' ? 'Hóa đơn' : 'Lịch hẹn'}
         </h2>
       </header>
       <div className="sales-create">
         <button type="button" onClick={handleAddNewClick}
-          className="min-h-11 flex items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-on-primary hover:bg-primary-hover active:bg-primary-pressed transition-colors">
+          className="sales-create-button workspace-action min-h-11 flex items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-on-primary hover:bg-primary-hover active:bg-primary-pressed">
           <PlusIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
           {activeTab === 'bills' ? 'Tạo hóa đơn' : 'Tạo lịch hẹn'}
         </button>
       </div>
 
-      <div role="group" aria-label="Loại giao dịch" className="flex gap-4 border-b border-divider">
+      <div className="workspace-surface sales-body space-y-5">
+      <div role="group" aria-label="Loại giao dịch" className="sales-mode">
         <button type="button" onClick={() => handleTabSwitch('bills')} aria-pressed={activeTab === 'bills'}
-          className="min-h-11 border-b-2 border-transparent px-2 font-semibold text-muted-strong aria-pressed:border-primary aria-pressed:text-primary">
+          className="min-h-11 font-semibold text-muted-strong">
           Hóa đơn
         </button>
         <button type="button" onClick={() => handleTabSwitch('bookings')} aria-pressed={activeTab === 'bookings'}
-          className="min-h-11 border-b-2 border-transparent px-2 font-semibold text-muted-strong aria-pressed:border-primary aria-pressed:text-primary">
+          className="min-h-11 font-semibold text-muted-strong">
           Lịch hẹn
         </button>
       </div>
@@ -421,97 +396,70 @@ const BillList: React.FC<BillListProps> = ({
           {categories.map(category => (
             <div key={category}>
               <h3 className="mb-2 text-sm font-semibold text-muted-strong">{category}</h3>
-              <div className={activeTab === 'bills' ? 'divide-y divide-divider border-y border-divider bg-surface' : 'grid grid-cols-1 gap-3'}>
-                {activeTab === 'bills' ? (
-                  groupedBills[category].map(bill => (
-                    <div key={bill.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 px-3 sm:gap-x-3 sm:px-4">
-                      <button type="button" onClick={() => void showBill(bill)}
-                        className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg py-3 text-left hover:text-primary">
-                        <span className="min-w-0 space-y-1">
-                          <span className="block font-bold [overflow-wrap:anywhere]">{bill.customerName}</span>
-                          <span className="block text-sm text-muted-strong">
-                            {formatDateTime(bill.date).split(' ')[1]}
+              <div className="divide-y divide-divider border-t border-divider">
+                {(isBookingTab ? groupedBookings[category] : groupedBills[category]).map((row: Booking) => {
+                  const services = (previews.get(row.id) ?? row.items).map(item => item.name).join(', ');
+                  const name = <span className="block font-semibold leading-snug [overflow-wrap:anywhere]">{row.customerName}</span>;
+                  const amount = <span className="max-w-[34vw] text-right text-sm font-bold tabular-nums text-primary [overflow-wrap:anywhere] sm:text-base">{formatCurrency(row.total)}</span>;
+                  const actionsOpen = openSaleActions === row.id;
+
+                  return (
+                    <div key={row.id} className="sales-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 sm:gap-x-3">
+                      {isBookingTab ? (
+                        <div className="grid min-h-14 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 py-2.5">
+                          <div className="min-w-0">
+                            {name}
+                            <time dateTime={row.date} className="mt-1 block text-xs font-semibold text-muted-strong tabular-nums">
+                              {formatBookingDateTime(row.date)}
+                            </time>
+                            {services && <p className="mt-0.5 text-xs text-muted-strong [overflow-wrap:anywhere]">{services}</p>}
+                            {row.note && <p className="mt-0.5 text-xs italic text-muted-strong [overflow-wrap:anywhere]">{row.note}</p>}
+                          </div>
+                          <div className="flex flex-col items-end gap-1">
+                            {amount}
+                            <BookingProgress targetDate={row.date} createdAt={row.createdAt} />
+                          </div>
+                        </div>
+                      ) : (
+                        <button type="button" onClick={() => void showBill(row)}
+                          className="grid min-h-14 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg py-2.5 text-left hover:text-primary">
+                          <span className="min-w-0">
+                            {name}
+                            <span className="sales-invoice-meta">
+                              <span>{formatDateTime(row.date).split(' ')[1]}</span>
+                              <span className="truncate">{services}</span>
+                            </span>
                           </span>
-                          <span className="block truncate text-xs text-muted-strong">{(previews.get(bill.id) ?? bill.items).map(i => i.name).join(', ')}</span>
-                        </span>
-                        <span className="max-w-[34vw] text-right text-sm font-bold tabular-nums text-primary [overflow-wrap:anywhere] sm:text-base">{formatCurrency(bill.total)}</span>
-                      </button>
-                      <button type="button" onClick={() => setOpenInvoiceActions(openInvoiceActions === bill.id ? null : bill.id)}
-                        aria-label={`Thao tác hóa đơn của ${bill.customerName}`} aria-expanded={openInvoiceActions === bill.id}
-                        className="flex h-11 w-11 items-center justify-center gap-1 rounded-lg text-muted-strong hover:bg-secondary">
+                          {amount}
+                        </button>
+                      )}
+                      <button type="button" onClick={() => setOpenSaleActions(actionsOpen ? null : row.id)}
+                        aria-label={`Thao tác ${saleLabel} của ${row.customerName}`} aria-expanded={actionsOpen}
+                        className="workspace-action flex h-11 w-11 items-center justify-center gap-1 rounded-full text-muted-strong hover:bg-secondary">
                         <span className="h-1 w-1 rounded-full bg-current" aria-hidden="true" />
                         <span className="h-1 w-1 rounded-full bg-current" aria-hidden="true" />
                         <span className="h-1 w-1 rounded-full bg-current" aria-hidden="true" />
                       </button>
-                      {openInvoiceActions === bill.id && (
+                      {actionsOpen && (
                         <div className="col-span-2 mb-2 flex flex-wrap justify-end gap-1 rounded-xl bg-secondary px-2">
-                          <button type="button" onClick={() => { setOpenInvoiceActions(null); onEdit(bill); }}
-                            className="min-h-11 flex items-center gap-2 rounded-lg px-3 text-sm font-semibold hover:bg-surface">
-                            <PencilIcon className="h-4 w-4" aria-hidden="true" /> Sửa hóa đơn
+                          <button type="button" onClick={() => {
+                            setOpenSaleActions(null);
+                            if (isBookingTab) onEditBooking?.(row);
+                            else onEdit(row);
+                          }} className="min-h-11 flex items-center gap-2 rounded-lg px-3 text-sm font-semibold hover:bg-surface">
+                            <PencilIcon className="h-4 w-4" aria-hidden="true" /> Sửa {saleLabel}
                           </button>
-                          <button type="button" onClick={event => { setOpenInvoiceActions(null); handleDeleteClick(event, bill, 'bill'); }}
-                            className="min-h-11 flex items-center gap-2 rounded-lg px-3 text-sm font-semibold text-error hover:bg-error-surface">
+                          <button type="button" onClick={event => {
+                            setOpenSaleActions(null);
+                            handleDeleteClick(event, row, isBookingTab ? 'booking' : 'bill');
+                          }} className="min-h-11 flex items-center gap-2 rounded-lg px-3 text-sm font-semibold text-error hover:bg-error-surface">
                             <TrashIcon className="h-4 w-4" aria-hidden="true" /> Xóa
                           </button>
                         </div>
                       )}
                     </div>
-                  ))
-                ) : (
-                    // --- BOOKING LIST RENDER ---
-                     groupedBookings[category].map(booking => (
-                        <div key={booking.id} className="group bg-surface p-4 rounded-3xl shadow-card hover:shadow-lg transition-all duration-300 border border-transparent hover:border-info/30 relative overflow-hidden">
-                             <div className="flex items-center gap-4">
-                                {/* Timer Progress Avatar - Pass createdAt here */}
-                                <div className="shrink-0">
-                                    <BookingProgress targetDate={booking.date} createdAt={booking.createdAt} />
-                                </div>
-
-                                {/* Info */}
-                                <div className="flex-grow min-w-0">
-                                    <div className="flex justify-between items-center mb-0.5">
-                                        <h4 className="text-base font-bold text-text-main truncate">{booking.customerName}</h4>
-                                    </div>
-                                    <div className="flex flex-col text-xs text-text-light gap-1">
-                                        {/* Date and Time: HH:mm, dd/MM/yyyy */}
-                                        <span className="font-bold text-info">
-                                            {formatBookingDateTime(booking.date)}
-                                        </span>
-                                        {/* Service list: separated by commas, full text */}
-                                        <p className="opacity-80 whitespace-normal line-clamp-2 leading-relaxed">
-                                            {(previews.get(booking.id) ?? booking.items).map(i => i.name).join(', ')}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                {/* Actions */}
-                                <div className="flex items-center gap-3 sm:gap-5 shrink-0 pl-2">
-                                    <div className="flex flex-col items-end">
-                                        <span className="font-bold text-muted-strong whitespace-nowrap text-base">{formatCurrency(booking.total)}</span>
-                                        {booking.note && <span className="text-[10px] text-icon italic max-w-[80px] truncate">{booking.note}</span>}
-                                    </div>
-                                    
-                                    <div className="flex items-center gap-1">
-                                        <button 
-                                            onClick={(e) => { e.stopPropagation(); if (onEditBooking) onEditBooking(booking); }} 
-                                            className="p-2 text-icon hover:text-info hover:bg-info-surface rounded-full transition-colors"
-                                            title="Sửa"
-                                        >
-                                            <PencilIcon className="w-5 h-5" />
-                                        </button>
-                                        <button 
-                                            onClick={(e) => handleDeleteClick(e, booking, 'booking')}
-                                            className="p-2 text-icon hover:text-error hover:bg-error-surface rounded-full transition-colors"
-                                            title="Xóa"
-                                        >
-                                            <TrashIcon className="w-5 h-5" />
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                     ))
-                )}
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -541,6 +489,7 @@ const BillList: React.FC<BillListProps> = ({
           </p>
         </div>
       )}
+      </div>
 
       {viewingBill && (
         <BillViewModal bill={viewingBill} onClose={() => setViewingBill(null)} shopName={shopName} billTheme={billTheme} />
