@@ -1,0 +1,6 @@
+interface:
+  display_name: "Nail Design System"
+  short_description: "Quy chuẩn UI/UX Deep Red – Cream cho Nail App"
+  default_prompt: "Dùng $nail-design-system để thiết kế hoặc kiểm tra giao diện Nail App theo Deep Red – Cream Liquid Glass."
+policy:
+  allow_implicit_invocation: true

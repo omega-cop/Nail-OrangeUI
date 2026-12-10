@@ -11,6 +11,8 @@
 - Không phân tích lại toàn bộ repository khi không cần. Chỉ đọc và cập nhật các phần tài liệu liên quan, và chỉ gọi MCP phục vụ trực tiếp cho task.
 - Chỉ nâng cấp dependency hoặc mở rộng phạm vi khi đã được phê duyệt. Ưu tiên giải pháp đơn giản, vừa đủ với yêu cầu. Vẫn thực hiện các kiểm thử cần thiết.
 - Đọc [PROGRESS](docs/PROGRESS.md) để biết trạng thái và bước đã được duyệt. Dùng [ARCHITECTURE](docs/ARCHITECTURE.md) để tra source và [ROADMAP](docs/ROADMAP.md) để tra tiêu chí nghiệm thu. Chỉ mở file và phần diff liên quan. Ưu tiên `rg` và log tóm tắt.
+- Với task thiết kế, triển khai hoặc review UI/UX, dùng [`nail-design-system`](.agents/skills/nail-design-system/SKILL.md) và chỉ đọc các reference liên quan đến phạm vi hiện tại.
+- Với Layout Redesign đã được duyệt, có thể thiết kế lại bố cục và cấu trúc trình bày. Dùng các skill bổ trợ theo vai trò trong `nail-design-system`, lấy chuẩn Nail App làm nguồn ưu tiên cho nhận diện và giữ nguyên các ranh giới nghiệp vụ.
 - Dùng TypeScript có kiểu rõ ràng, tái sử dụng hook và logic hiện có. Giữ lệnh Firebase ngoài component hiển thị. Xử lý lỗi, retry, nhiều thiết bị và đổi UID ở ranh giới dữ liệu. Thêm test khi cần để bắt hồi quy hoặc hoàn thành tiêu chí nghiệm thu.
 - Chạy kiểm tra liên quan, gồm type-check, build và kiểm thử bảo mật khi phạm vi yêu cầu. Với thay đổi dependency, kiểm tra lockfile, audit đầy đủ/runtime và install scripts. Dùng Emulator cho Rules và kiểm tra DEV trong phạm vi đã được duyệt.
 - Cập nhật `docs/PROGRESS.md` sau mỗi giai đoạn với kết quả thực tế, kiểm thử, quyết định, việc còn thiếu và trạng thái phê duyệt. Báo cáo ngắn bằng tiếng Việt và tránh in source, log dài hoặc lặp tài liệu.

@@ -238,3 +238,25 @@ Chạy Firebase Client SDK `13.4.0` với cache RAM, hai tài khoản thử mớ
 - **Mở lại PWA lúc offline trên Chrome:** với phiên đăng nhập được ghi nhớ và còn hợp lệ, sau khi đóng hoàn toàn tiến trình Chrome, Workbox mở được app shell từ precache. Firestore hết dữ liệu RAM và ứng dụng hiển thị yêu cầu kết nối để tải dữ liệu. Khi có mạng, ứng dụng tải lại dữ liệu đã xác nhận. Phiên đang chạy có thể xem kết quả đã tải trong RAM. App chưa có cache Firestore lâu bền hoặc hàng đợi ghi offline bền vững.
 - Kiểm tra đóng giai đoạn đạt regression **10/10**, Repository **10/10**, Security Rules v1 **12/12**, schema nguyên mẫu **5/5**, schema v2 và Rules ghép **9/9**, type-check app và Node, build PWA mặc định với **7 mục precache** và `git diff --check`. Bản build mặc định không đóng gói repository Firestore v2. Build vẫn báo cảnh báo Tailwind và kích thước bundle. Đã rà soát danh sách file và nội dung thay đổi để loại credential, file môi trường, backup và dữ liệu khách hàng khỏi commit.
 - Local Storage vẫn là nguồn mặc định. DB-07 theo [ROADMAP](ROADMAP.md#3-firestore-và-đồng-bộ) tập trung vào các vòng đời offline còn lại, gồm Safari/iOS PWA vào nền hoặc khởi động lại, hết hạn phiên và mất mạng giữa lúc ghi. IndexedDB và hàng đợi ghi bền vững cần quyết định riêng. DB-07 chờ phê duyệt.
+
+## Project Skill · nail-design-system · 10/12/2026
+
+- Tạo [skill cấp repository](../.agents/skills/nail-design-system/SKILL.md) trên `develop` và thêm một dòng dẫn trong [AGENTS.md](../AGENTS.md). Skill định hướng Deep Red – Cream Liquid Glass và Bai Jamjuree theo source UI-01, hướng dẫn 32 component, quy trình nghiệm thu ở sáu chiều rộng và các ranh giới bảo vệ nghiệp vụ/PWA.
+- Skill gồm `SKILL.md`, `agents/openai.yaml` và 11 reference. Các tài liệu phân biệt token có trong source với các cấp kính đề xuất cho công việc được duyệt về sau. Các điểm cần xác minh khi triển khai UI liên quan gồm safe area của thanh nav, giới hạn zoom và quản lý focus ở các popup riêng.
+- `quick_validate.py` của skill-creator, kiểm tra hai YAML, 50 liên kết tương đối, 11 màu gốc khớp CSS và rà mẫu dữ liệu nhạy cảm đều đạt. Codex App Server nhận diện `nail-design-system` ở scope `repo`, `enabled: true`, đọc được metadata và trả về danh sách lỗi rỗng. Có thể gọi bằng `$nail-design-system`. Tự chọn skill được bật cho các task có mô tả khớp.
+- Bốn skill bổ trợ được nêu trong yêu cầu chưa xuất hiện dưới các tên tương ứng trong danh sách cục bộ. Hướng dẫn phối hợp áp dụng khi chúng có sẵn. Thay đổi trong lượt này thuộc tài liệu và metadata skill, giữ nguyên source ứng dụng và trạng thái nghiệm thu UI-01/UI-02. Chờ nghiệm thu trước khi commit, push hoặc triển khai.
+
+## Công cụ chuẩn bị Layout Redesign
+
+Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn skill bổ trợ ở cấp repo dưới `.agents/skills/` từ checkout Git được ghim. Các lượt Layout Redesign được duyệt có thể đổi bố cục và cấu trúc trình bày theo phân cấp mới. `nail-design-system` quyết định thương hiệu và tiêu chuẩn UI, các skill bổ trợ hỗ trợ theo vai trò đã ghi trong skill và AGENTS.md.
+
+| Skill | Nguồn và commit | Thư mục repo |
+| --- | --- | --- |
+| `$frontend-skill` | [OpenAI](https://github.com/openai/skills/tree/82d2c5b44ac234ec0f204f647562a4349d90ef43/skills/.curated/frontend-skill) · `82d2c5b44ac234ec0f204f647562a4349d90ef43` | `frontend-skill/` |
+| `$ui-ux-pro-max` | [nextlevelbuilder](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/tree/95b29e8302d486bb41278b3e0d3602637d7e059a/.claude/skills/ui-ux-pro-max) · `95b29e8302d486bb41278b3e0d3602637d7e059a` | `ui-ux-pro-max/` |
+| `$vercel-react-best-practices` | [Vercel Labs](https://github.com/vercel-labs/agent-skills/tree/5a37a6329fbad3666c3207392a6a7c0110e92efb/skills/react-best-practices) · `5a37a6329fbad3666c3207392a6a7c0110e92efb`, metadata 1.0.0 | `vercel-react-best-practices/` |
+| `$playwright` | [OpenAI curated](https://github.com/openai/skills/tree/49f948faa9258a0c61caceaf225e179651397431/skills/.curated/playwright) · `49f948faa9258a0c61caceaf225e179651397431` | `playwright/` |
+
+- OpenAI đã gỡ Frontend Skill khỏi danh mục chính tại [commit gỡ](https://github.com/openai/skills/commit/11c643813b4645ca9f25d49ca180697732e0141a). Bản ghim giữ nguyên nội dung upstream trước khi gỡ. Skill Playwright dùng CLI từ Microsoft. Wrapper upstream dùng Bash, đã kiểm tra lệnh tương ứng từ PowerShell với CLI 0.1.25.
+- Đối chiếu file với nguồn và xác nhận Git có thể đồng bộ các file skill. Giữ giấy phép đi kèm, bổ sung bản LICENSE của repo upstream vào thư mục UI/UX Pro Max. Codex App Server nhận diện cả bốn skill ở scope repo, đều bật và trả danh sách lỗi rỗng. Tra cứu UX bằng Python và mở Chrome/lấy snapshot bằng Playwright CLI đều đạt trong lượt smoke test.
+- Người dùng đã nghiệm thu bộ công cụ và duyệt commit riêng skill cùng tài liệu. Các đợt DB-07 và UI-01 có thay đổi riêng đang ở working tree. Push cần bảo đảm nhánh develop không kích hoạt Vercel Preview theo yêu cầu của lượt nghiệm thu.
