@@ -7,6 +7,7 @@ import {
 import type { Bill, Booking, Customer, PredefinedService, PriceVariant, ServiceCategory, ServiceItem } from '../../types.ts';
 import { getDevFirestore } from '../firestore.ts';
 import { businessDateBounds, parseInstant } from './businessDates.ts';
+import type { CustomerProfile } from './customerAcquisition.ts';
 import { encode, requireData, sameFields, validateDraftKeys, validateId, validateNewTotal } from './firestoreCodec.ts';
 import { RepositoryError, type BusinessDateRange, type BusinessSnapshot, type Draft } from './repository.ts';
 import { SharedReads, type ReadObserver } from './sharedReads.ts';
@@ -37,7 +38,7 @@ export type SalesPage = { rows: SaleHeader[]; next: SalesCursor | null; revision
 export interface Workspace {
   bills: RecordHeader<BillSummary>[];
   bookings: RecordHeader<BookingSummary>[];
-  customers: RecordHeader<Customer>[];
+  customers: RecordHeader<CustomerProfile>[];
   services: RecordHeader<PredefinedService>[];
   categories: RecordHeader<ServiceCategory[]> | null;
   settings: RecordHeader<Shop> | null;
@@ -455,8 +456,11 @@ export class FirestoreV2Repository {
 
   observeCustomers(observer: ReadObserver<Workspace['customers']>) {
     return this.observeQuery('customers', this.group('customers'), rows => rows.map(row => {
-      const { name, phone, dob } = row.data();
-      return dataOf(row, { id: row.id, name, phone, dob });
+      const { name, phone, dob, createdAtServer } = row.data();
+      return dataOf(row, {
+        id: row.id, name, phone, dob,
+        createdAt: createdAtServer instanceof Timestamp ? createdAtServer.toDate().toISOString() : undefined,
+      });
     }), observer);
   }
 

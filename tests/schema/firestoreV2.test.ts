@@ -579,12 +579,19 @@ test('DB-06 syncs active catalog, settings and customer scopes across devices', 
   const errors: unknown[] = [];
   let shop: string | undefined;
   let customers: string[] | undefined;
+  let customerCreatedAt: string | undefined;
+  let customerName: string | undefined;
   let variants: number | undefined;
   let order: string[] | undefined;
   const error = (reason: unknown) => errors.push(reason);
   const stop = [
     viewer.repo.observeSettings({ error, value: row => { shop = row?.data.shopName ?? ''; } }),
-    viewer.repo.observeCustomers({ error, value: rows => { customers = rows.map(row => row.data.id); } }),
+    viewer.repo.observeCustomers({ error, value: rows => {
+      customers = rows.map(row => row.data.id);
+      const remote = rows.find(row => row.data.id === 'remote-customer');
+      customerCreatedAt = remote?.data.createdAt;
+      customerName = remote?.data.name;
+    } }),
     viewer.repo.observeServices({ error, value: rows => { variants = rows[0]?.data.variants?.length ?? 0; } }),
     viewer.repo.observeCategories({ error, value: row => { order = row?.data.map(category => category.id) ?? []; } }),
   ];
@@ -598,6 +605,12 @@ test('DB-06 syncs active catalog, settings and customer scopes across devices', 
       categoryId: category.id, variants: [{ id: 'remote-variant', name: 'Synthetic variant', price: 10000 }] }, null, op());
     await deadline(() => shop === 'Updated shop' && customers?.includes('remote-customer') && order?.[0] === category.id
       && variants === 1 ? true : undefined, 'remote scoped changes');
+    const createdAt = customerCreatedAt;
+    assert.ok(createdAt && Number.isFinite(Date.parse(createdAt)));
+    const customer = await owner.repo.readOne('customers', 'remote-customer');
+    await owner.repo.saveCustomer('remote-customer', { name: 'Synthetic renamed' }, customer!.version, op());
+    await deadline(() => customerName === 'Synthetic renamed' ? true : undefined, 'remote customer edit');
+    assert.equal(customerCreatedAt, createdAt);
     assert.deepEqual(errors, []);
   } finally { stop.forEach(unsubscribe => unsubscribe()); }
   await Promise.resolve();

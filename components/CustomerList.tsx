@@ -6,6 +6,8 @@ import type { Bill, Customer } from '../types';
 import { formatCurrency, formatDateTime } from '../utils/dateUtils';
 import type { ActionResult } from '../hooks/useCloudWorkspace';
 import { customerRevenueKey, profileRevenueKey } from '../lib/data/revenue';
+import { businessDate, businessDateBounds } from '../lib/data/businessDates';
+import { countNewCustomers, type CustomerProfile } from '../lib/data/customerAcquisition';
 import { observedVersion, withObservedVersion } from '../lib/data/observedVersion';
 import { GoldMedalIcon, SilverMedalIcon, BronzeMedalIcon, PhoneIcon, CakeIcon, PencilIcon, TrashIcon } from './icons';
 
@@ -27,7 +29,7 @@ export interface CustomerStat {
 
 interface CustomerListProps {
     bills: Bill[];
-    customers: Customer[];
+    customers: CustomerProfile[];
     onAddCustomer: (customer: Omit<Customer, 'id'>) => ActionResult;
     onUpdateCustomer: (oldName: string, customer: Customer) => ActionResult;
     onDeleteCustomer: (customer: CustomerStat) => ActionResult;
@@ -51,6 +53,28 @@ const CustomerList: React.FC<CustomerListProps> = ({
 }) => {
     const [selectedCustomer, setSelectedCustomer] = useState<CustomerStat | null>(null);
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+    const [month, setMonth] = useState(() => businessDate(new Date().toISOString()).slice(0, 7));
+    const newCustomers = useMemo(() => countNewCustomers(customers, month, linkCustomers), [customers, month, linkCustomers]);
+
+    useEffect(() => {
+        const refresh = () => setMonth(businessDate(new Date().toISOString()).slice(0, 7));
+        const nextMonth = new Date(`${month}-01T00:00:00Z`);
+        nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
+        const day = nextMonth.toISOString().slice(0, 10);
+        const { start } = businessDateBounds({ from: day, through: day });
+        let timer: number;
+        const schedule = () => {
+            const remaining = start.getTime() - Date.now();
+            if (remaining <= 0) refresh();
+            else timer = window.setTimeout(schedule, Math.min(remaining, 2_147_483_647));
+        };
+        schedule();
+        document.addEventListener('visibilitychange', refresh);
+        return () => {
+            window.clearTimeout(timer);
+            document.removeEventListener('visibilitychange', refresh);
+        };
+    }, [month]);
     
     // Logic: Merge bills data (stats) with manual customer data (info)
     const customerStats = useMemo(() => {
@@ -127,14 +151,20 @@ const CustomerList: React.FC<CustomerListProps> = ({
 
     return (
         <div className="space-y-6 pb-10">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div className={`flex flex-col items-start justify-between gap-4 ${newCustomers ? '' : 'sm:flex-row sm:items-center'}`}>
                 <div>
                     <h2 className="text-3xl font-bold text-text-main tracking-tight">Khách Hàng</h2>
                     <p className="text-text-light mt-1">Xếp hạng & Quản lý khách hàng</p>
+                    {newCustomers > 0 && (
+                        <p role="status" className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-success-surface px-2.5 py-1 text-xs text-success">
+                            <UserPlusIcon size={14} className="shrink-0" aria-hidden="true" />
+                            <span><span className="font-semibold">+{newCustomers}</span> khách mới tháng này</span>
+                        </p>
+                    )}
                 </div>
                 <button 
                     onClick={() => setIsAddModalOpen(true)}
-                    className="flex items-center gap-2 px-5 py-3 bg-primary text-on-primary rounded-2xl shadow-lg shadow-primary/30 hover:bg-primary-hover active:bg-primary-pressed transition-all transform hover:-translate-y-0.5 font-semibold"
+                    className={`flex items-center gap-2 px-5 py-3 bg-primary text-on-primary rounded-2xl shadow-lg shadow-primary/30 hover:bg-primary-hover active:bg-primary-pressed transition-all transform hover:-translate-y-0.5 font-semibold ${newCustomers ? 'sm:self-end' : ''}`}
                 >
                     <UserPlusIcon size={18} className="shrink-0" aria-hidden="true" />
                     <span>Thêm khách hàng</span>

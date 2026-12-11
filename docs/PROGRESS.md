@@ -494,3 +494,8 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 - Chrome và WebKit đạt ở 320, 360, 375, 390, 414 và 430 px với dữ liệu giả. Đã kiểm tra tên tiếng Việt dài, chi tiêu đến 231.250.000 ₫, 1–3 chữ số lượt, thêm khách, mở chi tiết và cuộn tới thẻ cuối phía trên Navbar. Type-check và regression 18/18 đạt. Ảnh WebKit ở 320 và 390 px nằm trong `output/playwright/`. Chờ nghiệm thu giao diện.
 
 - Đã duyệt phát hành UI-FIX-01 qua GitHub Actions trên nhánh develop để nghiệm thu tại Firebase Hosting Staging. Ảnh kiểm thử lưu cục bộ.
+
+### UI-FEATURE-01 · Khách mới tháng này · 11/12/2026
+
+- Trang Khách hàng hiển thị badge xanh khi có hồ sơ mới trong tháng theo giờ Việt Nam. Firestore DEV và Emulator lấy `createdAtServer` từ listener khách hiện có. Local Storage lấy ngày tạo từ ID do ứng dụng sinh. Hồ sơ legacy thiếu mốc tin cậy được bỏ qua, nên số đếm lịch sử có thể thấp hơn thực tế. Nếu cần bổ sung lịch sử, chỉ đối chiếu từ hồ sơ nguồn có ngày tạo đáng tin cậy.
+- Type-check, kiểm thử bộ đếm 0/1/10/100 và ranh giới tháng đều đạt. Ca Emulator hai phiên xác nhận listener nhận khách mới và giữ nguyên mốc tạo sau sửa hồ sơ. Chrome và WebKit đạt ở 320–430 px và đối chiếu bố cục thẻ desktop 1280 px. Phạm vi phát hành là Firebase Hosting Staging qua `develop`.
