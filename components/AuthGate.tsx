@@ -117,7 +117,9 @@ function SignInScreen({ busy, notice, run, clearNotice }: AuthActions) {
       <div className="mt-5 flex flex-wrap justify-between gap-3">
         {mode === 'login' ? (
           <>
-            <button className={textButton} disabled={busy} onClick={() => changeMode('register')}>Tạo tài khoản</button>
+            {!usingStaging && (
+              <button className={textButton} disabled={busy} onClick={() => changeMode('register')}>Tạo tài khoản</button>
+            )}
             <button className={textButton} disabled={busy} onClick={() => changeMode('reset')}>Quên mật khẩu?</button>
           </>
         ) : (
@@ -361,8 +363,8 @@ export default function AuthGate() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const running = useRef(false);
-  const retry = useRef(() => {});
-  const verifiedUser = useRef<Account | null>(null);
+  const retry = useRef(async () => {});
+  const workspaceUser = useRef<Account | null>(null);
   const observedSession = useRef<AuthSession>(session);
   useUpdateBlocker(() => running.current || observedSession.current.status === 'restoring');
 
@@ -395,19 +397,34 @@ export default function AuthGate() {
 
   const actions: AuthActions = { busy, notice, run, clearNotice: () => setNotice(null) };
   if (session.status !== 'unavailable') {
-    verifiedUser.current = session.status === 'signed-in' && session.verified ? session.user : null;
+    workspaceUser.current = session.status === 'signed-in' && session.verified && session.stagingAllowed
+      ? session.user : null;
   }
   if (session.status === 'restoring') {
     return <AuthCard title="Đang khôi phục phiên"><p role="status" className="text-sm text-text-main">Vui lòng chờ…</p></AuthCard>;
   }
   if (session.status === 'signed-out') return <SignInScreen {...actions} />;
-  const retrySession = () => retry.current();
-  if (usingCloudData && session.status === 'unavailable' && verifiedUser.current === session.user) {
+  const retrySession = () => void run(retry.current);
+  if (usingCloudData && session.status === 'unavailable' && workspaceUser.current === session.user) {
     return <SignedInApp key={session.user.uid} user={session.user} locked retry={retrySession} {...actions} />;
   }
   if (session.status === 'unavailable' || !session.verified) {
     return <VerifyScreen user={session.user} unavailable={session.status === 'unavailable'}
       retry={usingCloudData && session.status === 'unavailable' ? retrySession : undefined} {...actions} />;
+  }
+  if (!session.stagingAllowed) {
+    return (
+      <AuthCard title="Chưa có quyền thử nghiệm">
+        <p className="mb-4 text-sm text-text-main">
+          Nhờ quản trị viên cấp quyền cho tài khoản này. Sau khi được cấp, chọn Kiểm tra lại quyền.
+        </p>
+        <fieldset disabled={busy} className="space-y-3">
+          <button className={primaryButton} onClick={retrySession}>Kiểm tra lại quyền</button>
+          <button className={textButton} onClick={() => void run(() => signOutAccount(session.user))}>Đăng xuất</button>
+        </fieldset>
+        <AuthNotice notice={notice} busy={busy} />
+      </AuthCard>
+    );
   }
 
   return <SignedInApp key={session.user.uid} user={session.user} locked={false} retry={retrySession} {...actions} />;

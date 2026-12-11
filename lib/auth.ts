@@ -22,7 +22,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
-import { firebaseApp, iphoneEmulatorOrigin, usingCloudData, usingDataEmulator } from './firebase';
+import { firebaseApp, iphoneEmulatorOrigin, usingCloudData, usingDataEmulator, usingStaging } from './firebase';
 import { runPasswordLink, type PasswordLinkStage } from './passwordLink';
 
 const auth = initializeAuth(firebaseApp, {
@@ -39,16 +39,16 @@ export type Account = User;
 export type AuthSession =
   | { status: 'restoring' }
   | { status: 'signed-out' }
-  | { status: 'signed-in'; user: Account; verified: boolean }
+  | { status: 'signed-in'; user: Account; verified: boolean; stagingAllowed: boolean }
   | { status: 'unavailable'; user: Account };
 
-export function watchAuthSession(publish: (session: AuthSession) => void, retry?: { current: () => void }) {
+export function watchAuthSession(publish: (session: AuthSession) => void, retry?: { current: () => Promise<void> }) {
   let revision = 0;
   let previousUser: User | null = null;
   let expiration = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: { user: User; force: boolean } | undefined;
-  async function check(user: User | null, force = false) {
+  async function check(user: User | null, force = false, interactive = false) {
     clearTimeout(timer);
     const observedRevision = ++revision;
     if (!user) { publish({ status: 'signed-out' }); return; }
@@ -70,12 +70,18 @@ export function watchAuthSession(publish: (session: AuthSession) => void, retry?
         publish({ status: 'unavailable', user });
         return;
       }
-      publish({ status: 'signed-in', user, verified: user.emailVerified && token.claims.email_verified === true });
+      publish({
+        status: 'signed-in',
+        user,
+        verified: user.emailVerified && token.claims.email_verified === true,
+        stagingAllowed: !usingStaging || token.claims.stagingTester === true,
+      });
     } catch (error) {
       if (current() && (!usingCloudData || expiration <= Date.now() || errorCode(error) !== 'auth/network-request-failed')) {
         expiration = 0;
         publish({ status: 'unavailable', user });
       }
+      if (interactive && current()) throw error;
     } finally {
       if (pending === request) pending = undefined;
       if (current()) {
@@ -101,7 +107,10 @@ export function watchAuthSession(publish: (session: AuthSession) => void, retry?
     if (!user || document.visibilityState === 'hidden' || pending?.user === user) return;
     void check(user, true);
   }
-  if (retry) retry.current = recheck;
+  if (retry) retry.current = async () => {
+    const user = auth.currentUser;
+    if (user && pending?.user !== user) await check(user, true, true);
+  };
   if (usingCloudData) {
     document.addEventListener('visibilitychange', recheck);
     window.addEventListener('pageshow', recheck);
@@ -123,7 +132,7 @@ export function watchAuthSession(publish: (session: AuthSession) => void, retry?
   return () => {
     revision++;
     clearTimeout(timer);
-    if (retry) retry.current = () => {};
+    if (retry) retry.current = async () => {};
     unsubscribe();
     document.removeEventListener('visibilitychange', recheck);
     window.removeEventListener('pageshow', recheck);

@@ -11,14 +11,28 @@ function documentRules(source: string) {
   return normalized.slice(prefix.length, -suffix.length);
 }
 
-export async function composeFirestoreV2() {
+function requireStagingTester(source: string) {
+  const emailCheck = 'request.auth.token.email_verified == true';
+  if (source.split(emailCheck).length !== 2) {
+    throw new Error('Expected exactly one verified owner predicate per schema.');
+  }
+  return source.replace(emailCheck, emailCheck + ' && request.auth.token.stagingTester == true');
+}
+
+export async function composeFirestoreV2({ devTesters = false } = {}) {
   const read = (file: string) => readFile(new URL('../' + file, import.meta.url), 'utf8');
   const [v1, v2] = await Promise.all([read('firestore.rules'), read('firestore.v2.rules')]);
-  return [prefix + documentRules(v1), documentRules(v2) + suffix, ''].join('\n');
+  const [v1Body, v2Body] = [v1, v2].map(source => {
+    const body = documentRules(source);
+    return devTesters ? requireStagingTester(body) : body;
+  });
+  return [prefix + v1Body, v2Body + suffix, ''].join('\n');
 }
 
 if (import.meta.main) {
-  const path = process.argv[2];
-  if (!path) throw new Error('Provide a path for the review-only output file.');
-  await writeFile(path, await composeFirestoreV2(), { flag: 'wx' });
+  const [path, mode, ...extra] = process.argv.slice(2);
+  if (!path || (mode && mode !== '--dev-testers') || extra.length) {
+    throw new Error('Usage: node scripts/composeFirestoreV2.ts <new-output-file> [--dev-testers]');
+  }
+  await writeFile(path, await composeFirestoreV2({ devTesters: mode === '--dev-testers' }), { flag: 'wx' });
 }
