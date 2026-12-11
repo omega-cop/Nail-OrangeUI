@@ -482,3 +482,8 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 - Push `ef65b77` phát hành thành công lên [Nail Spa DEV](https://nail--dev.web.app/) qua [GitHub Actions](https://github.com/omega-cop/Nail-OrangeUI/actions/runs/48705620262). Vercel Preview cho commit này trả `CANCELED`, còn Production Deployment vẫn là `dpl_CLLvh5tMzKERfhT6emGfe7EkzS6y`.
 - Trên domain thật, manifest có ID `/?env=staging` và icon riêng. Đã kiểm tra cache headers, asset trong precache, build ID `mxifb08v-0c383a` của lượt đầu và Firestore từ chối truy cập không đăng nhập. Chrome và WebKit mô phỏng cài service worker rồi mở được màn đăng nhập khi reload offline.
 - Nghiệm thu còn lại gồm đăng nhập cùng tài khoản trên hai trình duyệt, đối chiếu đồng bộ bản ghi giả, build ID trong Cài đặt, reconnect khi đang đăng nhập và Safari/PWA Standalone trên iPhone. Xem [hướng dẫn iPhone và quản lý quyền tester](STAGING.md).
+
+### Dữ liệu demo nghiệm thu DEV · 11/12/2026
+
+- Đã tạo bộ demo cho đúng UID tester đã duyệt trên Firestore DEV schema v2. Đọc lại xác nhận 6 danh mục, 30 dịch vụ, 50 khách hàng giả, 40 lịch hẹn và 150 hóa đơn. Doanh thu từ hóa đơn hôm nay là 2.110.250 ₫, tuần này 10.743.000 ₫ và tháng này 22.780.750 ₫ theo giờ Việt Nam.
+- Đã kiểm tra quan hệ khách, danh mục, dịch vụ, biến thể và tổng hóa đơn. Chạy lại seed xác nhận cùng bộ dữ liệu. Kiểm tra điều kiện dọn demo đạt và giữ bộ demo trên DEV. Kiểm tra hiển thị sau đăng nhập vẫn cần phiên tester. [Lệnh seed, xác minh và dọn](STAGING.md#dữ-liệu-demo)

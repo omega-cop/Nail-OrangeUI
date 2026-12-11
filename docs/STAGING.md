@@ -27,6 +27,22 @@ gcloud auth print-access-token | node scripts/setStagingTester.mjs revoke "<appr
 
 Chỉ cập nhật Ignored Build Step cho project nail-orange-ui để bỏ qua develop. Trước khi đổi, giá trị trống, Production Branch là main và deployment hiện tại là dpl_CLLvh5tMzKERfhT6emGfe7EkzS6y. Nếu cần rollback đã được duyệt, đặt Ignored Build Step về Automatic. Kiểm tra Preview develop bị bỏ qua sau lượt push thực tế. Xử lý điều kiện Vercel Hobby của Production hiện tại trong giai đoạn riêng.
 
+## Dữ liệu demo
+
+Dùng Node của repo và tài khoản quản trị Firebase DEV đã xác thực qua Google Cloud CLI. Thay `<approved-UID>` bằng đúng UID tester đã duyệt. Script chỉ gọi API của `nail--dev` và xác minh UID có claim tester trước khi ghi. Chạy `plan` để xem số lượng và doanh thu dự kiến mà không gọi Firebase.
+
+```sh
+node scripts/seedStagingDemo.ts plan
+gcloud auth print-access-token | node scripts/seedStagingDemo.ts seed "<approved-UID>"
+gcloud auth print-access-token | node scripts/seedStagingDemo.ts verify "<approved-UID>"
+gcloud auth print-access-token | node scripts/seedStagingDemo.ts check-clean "<approved-UID>"
+gcloud auth print-access-token | node scripts/seedStagingDemo.ts clean "<approved-UID>"
+```
+
+Seed dùng danh mục demo riêng, nên lần tạo đầu tiên cần workspace chưa có catalog. Chạy lại cùng UID để kiểm tra hoặc tiếp tục batch còn thiếu. Ngày gốc được lưu trong journal của seed, vì vậy chạy lại không dời lịch. Muốn tạo bộ demo theo ngày mới, chạy kiểm tra dọn trước, đóng các form đang mở, rồi dọn bộ cũ và seed lại. Dọn sẽ dừng nếu thấy bản ghi demo đã sửa, ID bị trùng hoặc bản ghi bên ngoài tham chiếu dữ liệu demo. Các bản ghi khác, cài đặt cửa tiệm và Firestore Rules nằm ngoài thao tác này.
+
+Bộ demo gồm 6 danh mục, 30 dịch vụ, 50 khách, 40 lịch hẹn và 150 hóa đơn. Ghi chú mẫu nằm ở lịch và hóa đơn vì hồ sơ khách chưa có trường ghi chú. Số điện thoại bắt đầu bằng `000000` để nhận diện dữ liệu giả. Từ giao diện, đối chiếu Tổng quan, Hóa đơn, Lịch hẹn, Khách hàng và Dịch vụ sau khi đăng nhập.
+
 ## Nghiệm thu sau khi phát hành
 
 1. Đăng nhập bằng tài khoản tester DEV trên hai trình duyệt hoặc hai thiết bị và đối chiếu UID. Nếu được báo chưa có quyền sau khi đã được cấp, chọn **Kiểm tra lại quyền**. Tạo một bản ghi giả rồi xác nhận thiết bị kia nhận dữ liệu. Kiểm tra tài khoản B bị chặn chéo UID, tài khoản chưa được duyệt bị từ chối, và reconnect sau khi ngắt mạng.
