@@ -16,7 +16,13 @@
     "test:schema-v2": "npm exec --yes --ignore-scripts --package firebase-tools@15.38.1 -- firebase emulators:exec --only auth,firestore --config firebase.emulator-v2.json --project demo-nail-orangeui \"node --test --test-force-exit --test-timeout=180000 tests/schema/firestoreV2.test.ts\"",
     "emulators:v2": "npm exec --yes --ignore-scripts --package firebase-tools@15.38.1 -- firebase emulators:start --only auth,firestore --config firebase.emulator-v2.json --project demo-nail-orangeui",
     "build": "npm run typecheck && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "guard": "node scripts/ai-guard.mjs",
+    "gate:fast": "node scripts/quality-gate.mjs --mode fast",
+    "gate:full": "node scripts/quality-gate.mjs --mode full",
+    "gate:conditional": "node scripts/quality-gate.mjs --mode conditional",
+    "hooks:install": "node scripts/install-hooks.mjs",
+    "review:trusted": "node scripts/trusted-review.mjs"
   },
   "dependencies": {
     "@fontsource/bai-jamjuree": "5.3.1",

@@ -26,6 +26,10 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Run typecheck
+        run: npm run typecheck
+      - name: Run unit tests
+        run: npm test
       - name: Build Nail Spa DEV
         env:
           NAIL_STAGING_ORIGIN: https://nail--dev.web.app
@@ -35,7 +39,7 @@ jobs:
           VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.NAIL_DEV_FIREBASE_STORAGE_BUCKET }}
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.NAIL_DEV_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID: ${{ vars.NAIL_DEV_FIREBASE_APP_ID }}
-        run: npm run build -- --mode staging --outDir dist-staging
+        run: npm exec --no -- vite build --mode staging --outDir dist-staging
       - name: Deploy only to Firebase Hosting DEV
         env:
           NAIL_DEV_HOSTING_SERVICE_ACCOUNT: ${{ secrets.NAIL_DEV_HOSTING_SERVICE_ACCOUNT }}

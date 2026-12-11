@@ -1,0 +1,6 @@
+#!/bin/sh
+# Template pre-commit hook for Nail-OrangeUI (POSIX sh; compatible with Windows Git Bash & Linux).
+# NOTE: Git hooks can be bypassed with --no-verify and are NOT a security boundary.
+set -eu
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+exec node "$SCRIPT_DIR/hook-runner.mjs" pre-commit "$@"
