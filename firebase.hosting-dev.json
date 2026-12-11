@@ -1,0 +1,28 @@
+{
+  "hosting": {
+    "site": "nail--dev",
+    "public": "dist-staging",
+    "ignore": ["**/.*", "**/node_modules/**"],
+    "headers": [
+      {
+        "regex": "^[\\\\/][^.]*$",
+        "headers": [{ "key": "Cache-Control", "value": "no-cache, must-revalidate" }]
+      },
+      {
+        "regex": "^[\\\\/](index\\.html|sw\\.js|manifest\\.webmanifest|pwa-dev-[^\\\\/]+\\.png)$",
+        "headers": [{ "key": "Cache-Control", "value": "no-cache, must-revalidate" }]
+      },
+      {
+        "regex": "^[\\\\/](assets[\\\\/][^\\\\/]+-[A-Za-z0-9_-]{8,}\\.[a-z0-9]+|pwa-update-[a-z0-9]+-[a-f0-9]{6}\\.js|workbox-[a-f0-9]+\\.js)$",
+        "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+      }
+    ],
+    "rewrites": [
+      { "regex": "^[\\\\/][^.]*$", "destination": "/index.html" }
+    ]
+  },
+  "emulators": {
+    "hosting": { "host": "127.0.0.1", "port": 5088 },
+    "ui": { "enabled": false }
+  }
+}

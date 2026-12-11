@@ -453,3 +453,23 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 - Kiểm tra cục bộ gồm regression 18/18, type-check app/Node, build Staging và build mặc định. Build từ chối HTTP origin, sai project và nguồn Emulator xung đột. Chrome và WebKit mô phỏng render nhãn DEV ở đúng origin và dừng trước Auth ở origin khác trong kiểm tra cô lập. Manifest và precache chứa tài nguyên DEV, build mặc định không chứa chúng. Localhost đang hoạt động.
 - Phiên Vercel CLI đăng xuất và Firebase CLI cần đăng nhập lại. Domain đề xuất trả 404 thời điểm kiểm tra. Cloud chưa được cấu hình, chưa phát hành và chưa kiểm tra được gói hoặc quyền quản trị. Push chờ xác minh cấu hình Git của project Vercel cũ. Chưa nghiệm thu dữ liệu DEV nhiều thiết bị, cách ly UID, reconnect/offline trên domain cố định và Vercel Authentication trên iPhone thật.
 - Hướng dẫn dùng chung cho hai máy nằm trong [STAGING](STAGING.md). Giữ nguyên lockfile, Security Rules, project Vercel đang chạy và Production.
+
+### Kiểm tra quyền và cổng push · 11/12/2026
+
+- Vercel xác nhận `omega-cop` là Owner trên scope Hobby. Firebase CLI 15.38.1 qua npm exec đọc được một Web App của `nail--dev`. API xác nhận billing đang tắt, tài khoản có quyền đọc và sửa cấu hình Auth DEV, hostname dự kiến chưa có trong Authorized Domains.
+- Project Vercel cũ `nail-orange-ui` liên kết cùng repo, Production Branch là `main`, Git auto-deploy đang bật và chưa có Ignored Build Step. API xác nhận Preview cho `develop` tại `2bca859` và `625d088` đã ở trạng thái READY. Push commit Staging vào lúc này sẽ kích hoạt thêm Preview ở project cũ.
+- Commit Staging `4c18b21` vẫn ở local. Dừng trước khi sửa project cũ, tạo project DEV, thêm domain hoặc push. Đề xuất xin duyệt Ignored Build Step tại riêng project cũ để bỏ qua `develop`, giữ cách xử lý các nhánh khác. Xác nhận điều kiện sử dụng Hobby trước khi tạo project DEV. Các ca cloud và iPhone vẫn chờ nghiệm thu.
+
+### Kiểm tra trước áp dụng bộ lọc nhánh
+
+- Đã ghi nhận trạng thái rollback từ Vercel API. Project `nail-orange-ui` có Production Branch `main`, Git deployments bật, Ignored Build Step trống, Production Deployment `dpl_CLLvh5tMzKERfhT6emGfe7EkzS6y`.
+- Đã kiểm tra bằng Bash hai điều kiện dự kiến. Project cũ dùng `test "$VERCEL_GIT_COMMIT_REF" = develop` để skip riêng `develop`. Project DEV dùng `test "$VERCEL_GIT_COMMIT_REF" != develop` để chỉ build `develop`. Cả hai qua ca `develop`, `main`, nhánh khác và biến không có giá trị. Exit 0 là skip.
+- Tạm dừng trước thay đổi cloud do scope đang dùng Hobby và repo mô tả ứng dụng phục vụ vận hành tiệm. Nếu Staging phục vụ phát triển hoặc kiểm thử cho hoạt động kinh doanh, việc dùng dữ liệu giả và giới hạn tester không chuyển mục đích đó thành phi thương mại. Cần xác nhận mục đích đủ điều kiện hoặc dùng scope phù hợp đã được duyệt. Chưa áp dụng bộ lọc, tạo DEV project, cập nhật Firebase hay push. [Điều kiện Vercel Hobby](https://vercel.com/docs/limits/fair-use-guidelines#commercial-usage)
+
+### Chuyển STAGING-01 sang Firebase Hosting Spark · 11/12/2026
+
+- Người dùng xác nhận mục đích kinh doanh và chuyển Staging sang Firebase Hosting. CLI xác nhận site mặc định `nail--dev` thuộc project `nail--dev`, HTTPS `https://nail--dev.web.app/`, billing tắt. Hostname đã có trong Firebase Authorized Domains. Chưa có ứng dụng Staging được phục vụ tại đây.
+- Áp dụng riêng Ignored Build Step `test "$VERCEL_GIT_COMMIT_REF" = develop` cho Vercel `nail-orange-ui`. Giá trị trước thay đổi trống (Automatic). Đọc lại xác nhận Production Branch vẫn là `main` và deployment `dpl_CLLvh5tMzKERfhT6emGfe7EkzS6y` giữ nguyên. Xác minh Vercel bỏ qua build thực tế chờ lượt push được duyệt sau cổng tester. Việc Production hiện dùng Vercel Hobby được xử lý riêng ở giai đoạn sau.
+- Dùng lại build mode Staging, nhãn/tên/icon DEV, build ID và Auto Update. Chuẩn bị [cấu hình Hosting](../firebase.hosting-dev.json) và [GitHub Actions](../.github/workflows/firebase-hosting-dev.yml) chỉ cho `develop`, chỉ deploy Hosting của `nail--dev` và có biến kiểm soát phát hành. Chưa bật workflow hoặc tạo credential CI.
+- Rules đang active trên Firebase DEV có UID isolation và `email_verified`, chưa có claim tester. Auth API chưa tắt client signup. Chờ duyệt phương án claim `stagingTester`, chặn workspace khi thiếu claim và siết Rules DEV v1/v2. Chưa thay Auth, Rules, tạo bản ghi test, push hoặc deploy.
+- Regression liên quan 5/5 và build Staging đạt. Hosting Emulator xác nhận SPA rewrite, 404 cho asset thiếu, cache revalidation, asset immutable và manifest DEV. Chrome và WebKit mô phỏng mở màn đăng nhập trên origin đã cấu hình và chặn alias `nail--dev.firebaseapp.com`. [Workflow tiếp tục và checklist iPhone](STAGING.md)

@@ -154,5 +154,5 @@ Kiểm thử mất kết nối giữa chừng và tiếp tục, nhập lặp ho�
 
 ## STAGING-01 · DEV qua HTTPS
 
-- Chế độ build Staging đã triển khai và kiểm tra cục bộ. Mục tiêu cloud là Vercel project DEV riêng nhận `develop`, nối đúng Firebase `nail--dev` và chỉ mở cho tester. Phát hành chờ quyền cloud, xác minh gói, domain và kiểm soát ảnh hưởng của push tới project Vercel cũ.
+- Chế độ build Staging dùng site Firebase Hosting `nail--dev.web.app` trên Spark và workflow GitHub chỉ cho `develop`. Phát hành chờ duyệt và nghiệm thu quyền tester ở Auth và Firestore. Vercel cũ đã cấu hình bỏ qua `develop`. Điều kiện gói Vercel của Production là việc riêng, chưa migration.
 - Cổng nghiệm thu gồm đồng bộ cùng UID, cách ly UID, reconnect/offline, tên và icon DEV riêng, build ID, Vercel Authentication trên Safari/PWA Standalone và giữ các chế độ localhost hiện có. [Workflow triển khai và nghiệm thu](STAGING.md)
