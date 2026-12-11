@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import App from '../App';
+import BrandLogo from './BrandLogo';
 import ManicureLoading from './ManicureLoading';
 import { usingCloudData, usingDataEmulator, usingStaging } from '../lib/firebase';
 import { SessionDraftContext } from '../hooks/useSessionDraft';
@@ -33,11 +34,11 @@ function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="grid min-h-screen place-items-center p-4">
       <section className={cardStyle} aria-labelledby="auth-title">
-        <p className="mb-1 text-sm font-semibold text-primary">
-          Nail Spa
-          {usingDataEmulator && <span className="emulator-indicator ml-2">Firebase Emulator</span>}
-          {usingStaging && <span className="staging-indicator ml-2">DEV · Staging</span>}
-        </p>
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+          <BrandLogo size={96} />
+          {usingDataEmulator && <span className="emulator-indicator">Firebase Emulator</span>}
+          {usingStaging && <span className="staging-indicator">DEV · Staging</span>}
+        </div>
         <h1 id="auth-title" className="mb-5 text-2xl font-bold text-text-main">{title}</h1>
         {children}
       </section>

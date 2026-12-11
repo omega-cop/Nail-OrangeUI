@@ -14,7 +14,9 @@ const iphoneDevPort = 3002;
 const labPath = '/__nail_pwa_lab.json';
 const labEvents = new Set(['install-start', 'installed', 'install-redundant', 'activate-start', 'controller-seen', 'blocked-unresponsive', 'blocked-busy']);
 
-const pwaIconSizes = ['192x192', '512x512', 'maskable-512x512'] as const;
+const pwaIconPrefix = 'pwa-brand-v1';
+const stagingIconPrefix = 'pwa-dev-brand-v1';
+const stagingIconVariants = ['192x192', '512x512', 'maskable-512x512', 'apple-180x180'] as const;
 
 function pwaRelease(buildId: string, workerFile: string, iphone: boolean, staging: boolean): Plugin {
   return {
@@ -24,8 +26,8 @@ function pwaRelease(buildId: string, workerFile: string, iphone: boolean, stagin
       this.emitFile({ type: 'asset', fileName: workerFile,
         source: `self.nailPwaBuildId = ${JSON.stringify(buildId)};\nself.nailPwaLab = ${iphone};\n${coordinator}` });
       if (staging) {
-        for (const size of pwaIconSizes) {
-          const fileName = `pwa-dev-${size}.png`;
+        for (const variant of stagingIconVariants) {
+          const fileName = `${stagingIconPrefix}-${variant}.png`;
           this.emitFile({ type: 'asset', fileName, source: readFileSync(new URL(`./assets/staging/${fileName}`, import.meta.url)) });
         }
       }
@@ -34,7 +36,7 @@ function pwaRelease(buildId: string, workerFile: string, iphone: boolean, stagin
       if (!staging) return html;
       return html.replace('<title>Hóa Đơn Nail Spa</title>', '<title>Nail Spa DEV</title>')
         .replace('name="apple-mobile-web-app-title" content="Nail Spa"', 'name="apple-mobile-web-app-title" content="Nail Spa DEV"')
-        .replaceAll('href="/pwa-', 'href="/pwa-dev-')
+        .replace(`href="/${pwaIconPrefix}-apple-180x180.png"`, `href="/${stagingIconPrefix}-apple-180x180.png"`)
         .replace('<div id="root"></div>', '<div id="root"><p class="p-6">Nail Spa DEV · Đang mở ứng dụng. Nếu màn hình không tải, kiểm tra lại địa chỉ Staging.</p></div>');
     },
     configurePreviewServer(server) {
@@ -91,7 +93,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
     if (staging && (command === 'serve' && !isPreview || loadEnv(mode, root, 'VITE_DATA_SOURCE').VITE_DATA_SOURCE?.trim())) {
       throw new Error('Staging yêu cầu production build và VITE_DATA_SOURCE để trống.');
     }
-    const iconPrefix = staging ? 'pwa-dev' : 'pwa';
+    const iconPrefix = staging ? stagingIconPrefix : pwaIconPrefix;
     const iphone = mode === 'iphone-emulator';
     const iphoneHost = process.env.NAIL_IPHONE_HOST ?? '';
     const iphoneDev = iphone && command === 'serve' && !isPreview;

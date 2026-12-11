@@ -9,6 +9,7 @@ import { useShopSettings } from './hooks/useShopSettings';
 import BillList from './components/BillList';
 import BillEditor from './components/BillEditor';
 import Dashboard from './components/Dashboard';
+import BrandLogo from './components/BrandLogo';
 import ServiceManager from './components/ServiceManager';
 import CustomerList from './components/CustomerList';
 import RevenueCalendar from './components/RevenueCalendar';
@@ -735,7 +736,8 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 
       <aside className={currentView === 'editor' ? 'app-navigation app-navigation--editing' : 'app-navigation'}>
         <button type="button" onClick={openShopNameEditor} className="app-rail-brand" title="Đổi tên tiệm">
-          <span className="block break-words">{shopName}</span>
+          <BrandLogo size={96} />
+          {shopName !== 'Nail Spa' && <span className="mt-2 block break-words">{shopName}</span>}
         </button>
         <nav aria-label="Điều hướng chính" className="app-destinations"
           style={{ '--active-destination': workspaceNavigation.findIndex(({ view }) => view === activeDestination) } as React.CSSProperties}>
