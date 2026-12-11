@@ -1,0 +1,64 @@
+.manicure-loading {
+    display: flex;
+    min-height: 100vh;
+    min-height: 100dvh;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+    overflow: clip;
+    padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+        max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+    background: rgb(var(--color-shell));
+    color: rgb(var(--color-on-shell));
+}
+
+.manicure-stage {
+    position: relative;
+    isolation: isolate;
+    width: min(100%, 18rem, 60dvh);
+    aspect-ratio: 1;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.manicure-stage[data-ready] { opacity: 1; }
+
+.manicure-hand {
+    position: absolute;
+    inset: 0;
+}
+
+.manicure-hand--right { opacity: 0; }
+
+.manicure-skin,
+.manicure-polish {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.manicure-skin {
+    mask-image: linear-gradient(#000 84%, transparent 100%);
+}
+
+.manicure-polish { overflow: visible; }
+
+.manicure-svg-pivot {
+    transform-box: view-box;
+    transform-origin: 0 0;
+}
+
+.manicure-brush { opacity: 0; }
+
+.manicure-status {
+    text-align: center;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+@media (min-width: 640px) {
+    .manicure-stage { width: min(100%, 20rem, 60dvh); }
+}
