@@ -487,3 +487,10 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 
 - Đã tạo bộ demo cho đúng UID tester đã duyệt trên Firestore DEV schema v2. Đọc lại xác nhận 6 danh mục, 30 dịch vụ, 50 khách hàng giả, 40 lịch hẹn và 150 hóa đơn. Doanh thu từ hóa đơn hôm nay là 2.110.250 ₫, tuần này 10.743.000 ₫ và tháng này 22.780.750 ₫ theo giờ Việt Nam.
 - Đã kiểm tra quan hệ khách, danh mục, dịch vụ, biến thể và tổng hóa đơn. Chạy lại seed xác nhận cùng bộ dữ liệu. Kiểm tra điều kiện dọn demo đạt và giữ bộ demo trên DEV. Kiểm tra hiển thị sau đăng nhập vẫn cần phiên tester. [Lệnh seed, xác minh và dọn](STAGING.md#dữ-liệu-demo)
+
+### UI-FIX-01 · Thẻ khách hàng mobile · 11/12/2026
+
+- Nút **Thêm khách hàng** dùng Phosphor UserPlus 18 px. Thẻ mobile dùng huy chương 36 px và ba hàng cho tên, ngày giờ gần nhất, lượt sử dụng và tổng chi tiêu. Bố cục thẻ desktop giữ nguyên ở 1280 px theo phép đo trước/sau.
+- Chrome và WebKit đạt ở 320, 360, 375, 390, 414 và 430 px với dữ liệu giả. Đã kiểm tra tên tiếng Việt dài, chi tiêu đến 231.250.000 ₫, 1–3 chữ số lượt, thêm khách, mở chi tiết và cuộn tới thẻ cuối phía trên Navbar. Type-check và regression 18/18 đạt. Ảnh WebKit ở 320 và 390 px nằm trong `output/playwright/`. Chờ nghiệm thu giao diện.
+
+- Đã duyệt phát hành UI-FIX-01 qua GitHub Actions trên nhánh develop để nghiệm thu tại Firebase Hosting Staging. Ảnh kiểm thử lưu cục bộ.

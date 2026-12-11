@@ -1,12 +1,13 @@
 
 import React, { useMemo, useState, useEffect } from 'react';
+import { UserPlusIcon } from '@phosphor-icons/react/dist/csr/UserPlus';
 import { useSessionDraft } from '../hooks/useSessionDraft';
 import type { Bill, Customer } from '../types';
 import { formatCurrency, formatDateTime } from '../utils/dateUtils';
 import type { ActionResult } from '../hooks/useCloudWorkspace';
 import { customerRevenueKey, profileRevenueKey } from '../lib/data/revenue';
 import { observedVersion, withObservedVersion } from '../lib/data/observedVersion';
-import { GoldMedalIcon, SilverMedalIcon, BronzeMedalIcon, UserPlusIcon, PhoneIcon, CakeIcon, PencilIcon, TrashIcon } from './icons';
+import { GoldMedalIcon, SilverMedalIcon, BronzeMedalIcon, PhoneIcon, CakeIcon, PencilIcon, TrashIcon } from './icons';
 
 interface VisitRecord {
     date: string;
@@ -135,50 +136,55 @@ const CustomerList: React.FC<CustomerListProps> = ({
                     onClick={() => setIsAddModalOpen(true)}
                     className="flex items-center gap-2 px-5 py-3 bg-primary text-on-primary rounded-2xl shadow-lg shadow-primary/30 hover:bg-primary-hover active:bg-primary-pressed transition-all transform hover:-translate-y-0.5 font-semibold"
                 >
-                    <UserPlusIcon className="w-5 h-5" />
+                    <UserPlusIcon size={18} className="shrink-0" aria-hidden="true" />
                     <span>Thêm khách hàng</span>
                 </button>
             </div>
 
             {customerStats.length > 0 ? (
-                <div className="space-y-4">
-                    {customerStats.map((stat, index) => (
-                        <button 
-                            key={index} 
-                            onClick={() => setSelectedCustomer(stat)}
-                            className="w-full text-left bg-surface p-4 rounded-3xl shadow-card hover:shadow-lg transition-all duration-300 flex items-center space-x-4 border border-transparent hover:border-primary/30 group relative overflow-hidden"
-                        >
-                             <div className="w-12 h-12 flex items-center justify-center shrink-0 relative z-10">
-                                {index === 0 ? <GoldMedalIcon className="w-12 h-12 drop-shadow-sm" /> :
-                                 index === 1 ? <SilverMedalIcon className="w-12 h-12 drop-shadow-sm" /> :
-                                 index === 2 ? <BronzeMedalIcon className="w-12 h-12 drop-shadow-sm" /> :
-                                 <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm bg-secondary text-muted-strong`}>
-                                     {index + 1}
-                                 </div>
-                                }
-                            </div>
-                            
-                            <div className="flex-grow min-w-0 z-10">
-                                <h3 className="text-lg font-bold text-text-main truncate">{stat.name}</h3>
-                                <div className="flex items-center gap-3 mt-1">
-                                    <span className="text-xs bg-primary-light text-primary px-2 py-0.5 rounded-md font-medium">
-                                        {stat.visitCount} lần
-                                    </span>
-                                    {stat.lastVisitDate ? (
-                                        <span className="text-xs text-icon truncate">
-                                            {formatDateTime(stat.lastVisitDate).split(',')[0]}
-                                        </span>
-                                    ) : (
-                                        <span className="text-xs text-icon truncate italic">Chưa ghé thăm</span>
-                                    )}
+                <div className="space-y-2.5 sm:space-y-4">
+                    {customerStats.map((stat, index) => {
+                        const lastVisit = formatDateTime(stat.lastVisitDate);
+                        const total = formatCurrency(stat.totalSpent);
+                        return (
+                            <button
+                                key={index}
+                                onClick={() => setSelectedCustomer(stat)}
+                                className="grid w-full min-w-0 grid-cols-[2.25rem_minmax(0,1fr)] items-start gap-3 rounded-3xl border border-transparent bg-surface p-3 text-left shadow-card transition-all duration-300 hover:border-primary/30 hover:shadow-lg sm:flex sm:items-center sm:gap-4 sm:p-4"
+                            >
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center sm:h-12 sm:w-12">
+                                    {index === 0 ? <GoldMedalIcon className="h-full w-full drop-shadow-sm" /> :
+                                     index === 1 ? <SilverMedalIcon className="h-full w-full drop-shadow-sm" /> :
+                                     index === 2 ? <BronzeMedalIcon className="h-full w-full drop-shadow-sm" /> :
+                                     <div className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary text-sm font-bold text-muted-strong sm:h-10 sm:w-10">
+                                        {index + 1}
+                                     </div>}
                                 </div>
-                            </div>
-                            
-                            <div className="text-right shrink-0 z-10">
-                                <p className="text-lg font-bold text-primary">{formatCurrency(stat.totalSpent)}</p>
-                            </div>
-                        </button>
-                    ))}
+
+                                <div className="min-w-0 grow">
+                                    <h3 className="text-base font-semibold text-text-main [overflow-wrap:anywhere] sm:truncate sm:text-lg sm:font-bold">
+                                        {stat.name}
+                                    </h3>
+                                    <p className={`mt-0.5 text-xs text-icon sm:hidden ${lastVisit ? '' : 'italic'}`}>
+                                        {lastVisit ? <time dateTime={stat.lastVisitDate}>{lastVisit}</time> : 'Chưa ghé thăm'}
+                                    </p>
+                                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 sm:mt-1 sm:flex-nowrap sm:justify-start sm:gap-3">
+                                        <span className="whitespace-nowrap rounded-md bg-primary-light px-2 py-0.5 text-xs font-medium text-primary">
+                                            {stat.visitCount} lần
+                                        </span>
+                                        <span className={`hidden truncate text-xs text-icon sm:inline ${lastVisit ? '' : 'italic'}`}>
+                                            {lastVisit ? lastVisit.split(',')[0] : 'Chưa ghé thăm'}
+                                        </span>
+                                        <span className="ml-auto whitespace-nowrap text-sm font-semibold text-primary sm:hidden">{total}</span>
+                                    </div>
+                                </div>
+
+                                <div className="hidden shrink-0 text-right sm:block">
+                                    <p className="text-lg font-bold text-primary">{total}</p>
+                                </div>
+                            </button>
+                        );
+                    })}
                 </div>
             ) : (
                 <div className="text-center py-20 px-6 bg-surface rounded-3xl shadow-sm border border-dashed border-border">
