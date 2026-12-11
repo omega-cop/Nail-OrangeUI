@@ -12,6 +12,8 @@ import Dashboard from './components/Dashboard';
 import ServiceManager from './components/ServiceManager';
 import CustomerList from './components/CustomerList';
 import RevenueCalendar from './components/RevenueCalendar';
+import MobileAccount, { type MobileAccountDetails } from './components/MobileAccount';
+import SeasonalHeader from './components/SeasonalHeader';
 import { HouseIcon } from '@phosphor-icons/react/dist/csr/House';
 import { ReceiptIcon } from '@phosphor-icons/react/dist/csr/Receipt';
 import { TagIcon } from '@phosphor-icons/react/dist/csr/Tag';
@@ -33,7 +35,7 @@ const workspaceNavigation = [
   { view: 'customers', label: 'Khách hàng', Icon: UsersThreeIcon },
 ] as const;
 
-export type AppProps = { uid: string; onOpenAccount: () => void; sessionLocked?: boolean };
+export type AppProps = { uid: string; onOpenAccount: () => void; account: MobileAccountDetails; sessionLocked?: boolean };
 type LocalData = ReturnType<typeof useBills> & ReturnType<typeof useBookings> & ReturnType<typeof useServices>
   & ReturnType<typeof useCustomers> & ReturnType<typeof useShopSettings>;
 type AppData = { [K in keyof LocalData]: LocalData[K] extends (...args: infer Args) => void
@@ -50,7 +52,7 @@ const CloudApp = import.meta.env.DEV || import.meta.env.MODE === 'iphone-emulato
   ? React.lazy(() => import('./components/CloudApp'))
   : null;
 
-export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspace }> = ({ uid, onOpenAccount, data, cloud }) => {
+export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspace }> = ({ uid, onOpenAccount, account, sessionLocked, data, cloud }) => {
   const notifiedBookingsKey = accountStorageKey(uid, 'nailSpaNotifiedBookings');
   const { bills, addBill, updateBill, deleteBill } = data;
   const { 
@@ -227,6 +229,12 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
     editShopVersion.current = cloud?.settingsVersion ?? null;
     setTempShopName(shopName);
     setIsEditingShopName(true);
+  };
+
+  const openBillTemplate = () => {
+    editShopVersion.current = cloud?.settingsVersion ?? null;
+    setIsThemeModalOpen(true);
+    setIsSettingsMenuOpen(false);
   };
 
   const saveShopName = async (e: React.FormEvent) => {
@@ -742,13 +750,15 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 
       <div className="app-workspace">
         <div className="app-toolbar">
-          <button type="button" onClick={openShopNameEditor} title="Đổi tên tiệm"
-            className="min-w-0 min-h-11 text-left text-base font-bold tracking-tight truncate lg:hidden">
-            {shopName}
-          </button>
-          {usingDataEmulator && <span className="emulator-indicator ml-auto">Firebase Emulator</span>}
+          <SeasonalHeader />
+          {!sessionLocked && (
+            <MobileAccount key={uid} uid={uid} account={account} buildId={appBuildId} onAccount={onOpenAccount}
+              onBackup={handleDownloadData} onTemplate={openBillTemplate} onRename={openShopNameEditor} />
+          )}
+          {usingDataEmulator && <span className="emulator-indicator ml-auto hidden lg:inline">Firebase Emulator</span>}
+          {(usingDataEmulator || (usingCloudData && !usingStaging)) && <span className="staging-indicator ml-auto lg:hidden">DEV</span>}
           {usingStaging && <span className="staging-indicator ml-auto" title="Firebase DEV">DEV</span>}
-          <div ref={settingsMenuRef} className="relative">
+          <div ref={settingsMenuRef} className="relative hidden lg:block">
             <button
               onClick={() => setIsSettingsMenuOpen(prev => !prev)}
               className="app-settings-button flex min-h-11 items-center gap-2 rounded-full px-2.5 sm:px-3 text-sm font-semibold transition-colors"
@@ -779,11 +789,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
                     Giao diện
                   </div>
                   <button
-                    onClick={() => {
-                        editShopVersion.current = cloud?.settingsVersion ?? null;
-                        setIsThemeModalOpen(true);
-                        setIsSettingsMenuOpen(false);
-                    }}
+                    onClick={openBillTemplate}
                      className="w-full text-left flex items-center gap-3 px-3 py-2.5 text-sm text-text-main rounded-2xl hover:bg-background transition-colors"
                   >
                     <SwatchIcon className="w-5 h-5 text-primary" />

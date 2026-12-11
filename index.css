@@ -122,6 +122,41 @@ input, select, textarea {
 }
 
 .app-toolbar .emulator-indicator { color: inherit; }
+
+@media (max-width: 1023px) {
+    .app-toolbar { min-height: calc(78px + env(safe-area-inset-top, 0px)); }
+}
+
+.mobile-account-sheet {
+    position: fixed;
+    inset: auto 0 0;
+    margin: 0 auto;
+    width: min(100%, 34rem);
+    max-width: none;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 12px);
+    border-radius: 1.625rem 1.625rem 0 0;
+    background: rgb(var(--color-surface));
+    color: rgb(var(--color-text-primary));
+    overscroll-behavior: contain;
+    overflow-y: auto;
+}
+
+.mobile-account-content {
+    padding: .75rem max(1rem, env(safe-area-inset-right, 0px))
+        calc(1rem + env(safe-area-inset-bottom, 0px))
+        max(1rem, env(safe-area-inset-left, 0px));
+}
+
+.mobile-account-sheet::backdrop { background: rgb(0 0 0 / .4); }
+
+@media (prefers-reduced-motion: no-preference) {
+    .mobile-account-sheet[open] { animation: mobile-account-enter 220ms ease-out; }
+}
+
+@keyframes mobile-account-enter {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+}
 .app-settings-button:hover, .app-settings-button[aria-expanded="true"] {
     background: rgb(var(--color-on-shell) / .14);
 }
