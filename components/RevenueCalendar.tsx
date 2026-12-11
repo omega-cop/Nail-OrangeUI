@@ -1,10 +1,11 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, type CSSProperties } from 'react';
 import type { Bill } from '../types';
 import { formatCurrency, formatCompactCurrency } from '../utils/dateUtils';
 import { businessDate } from '../lib/data/businessDates';
 import { revenueByBusinessDay } from '../lib/data/revenue';
-import { vietnameseLunarDate } from '../utils/vietnameseLunarDate';
+import { vietnameseCalendarDay } from '../utils/vietnameseHolidays';
+import { HolidayIcon, holidayTint } from './HolidayIcon';
 import { ArrowLeftIcon, ChevronLeftIcon, ChevronRightIcon } from './icons';
 
 interface RevenueCalendarProps {
@@ -61,11 +62,19 @@ const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSele
     return Array.from(revenueByDay.values()).reduce((sum: number, revenue: number) => sum + revenue, 0);
   }, [revenueByDay]);
 
+  const calendarDays = useMemo(() => Array.from(
+    { length: new Date(year, month + 1, 0).getDate() },
+    (_, index) => ({ day: index + 1, ...vietnameseCalendarDay(index + 1, month + 1, year) }),
+  ), [year, month]);
+
+  const monthHolidays = calendarDays.flatMap(({ day, holidays }) =>
+    holidays.map(holiday => ({ day, ...holiday })),
+  );
+
   const calendarGrid = useMemo(() => {
     const firstDayOfMonth = new Date(year, month, 1).getDay(); // 0 for Sunday, 1 for Monday...
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
 
-    const grid: ({ day: number; revenue: number } | null)[] = [];
+    const grid: ((typeof calendarDays)[number] & { revenue: number } | null)[] = [];
     
     // Add padding for days before the 1st of the month
     for (let i = 0; i < firstDayOfMonth; i++) {
@@ -73,15 +82,15 @@ const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSele
     }
 
     // Add days of the month
-    for (let day = 1; day <= daysInMonth; day++) {
+    for (const cell of calendarDays) {
       grid.push({
-        day,
-        revenue: revenueByDay.get(String(day)) || 0,
+        ...cell,
+        revenue: revenueByDay.get(String(cell.day)) || 0,
       });
     }
 
     return grid;
-  }, [year, month, revenueByDay]);
+  }, [year, month, calendarDays, revenueByDay]);
 
   const handleMonthChange = (offset: number) => {
     handleSetDate(month + offset, year);
@@ -188,16 +197,20 @@ const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSele
             
             const isToday = isCurrentMonth && cell.day === today.getDate();
             const hasRevenue = cell.revenue > 0;
-            const lunar = showLunar ? vietnameseLunarDate(cell.day, month + 1, year) : null;
+            const lunar = showLunar ? cell.lunar : null;
+            const holiday = cell.holidays[0];
+            const dayBackground = holiday ? 'bg-[var(--holiday-tint)] hover:bg-selected'
+              : hasRevenue ? 'bg-background hover:bg-selected' : 'hover:bg-secondary';
             const dateString = `${year}-${String(month + 1).padStart(2, '0')}-${String(cell.day).padStart(2, '0')}`;
 
             return (
               <button
                 key={cell.day}
                 onClick={() => onSelectDate(dateString)}
+                style={holiday ? { '--holiday-tint': holidayTint(holiday.id) } as CSSProperties : undefined}
                 className={`p-1 sm:p-2 min-h-[80px] sm:min-h-[128px] flex flex-col justify-between text-left border-b border-divider
                   ${!isLastCol ? 'border-r border-divider' : ''}
-                  ${hasRevenue ? 'bg-background hover:bg-selected' : 'hover:bg-secondary'} active:bg-secondary-pressed
+                  ${dayBackground} active:bg-secondary-pressed
                   relative transition-colors cursor-pointer group outline-none focus:ring-1 focus:ring-inset focus:ring-primary/50`}
               >
                 <span className="flex flex-col items-start">
@@ -212,6 +225,17 @@ const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSele
                       </span>
                     </span>
                   )}
+                  {holiday && (
+                    <span className="mt-0.5 flex w-full min-w-0 items-center" title={cell.holidays.map(event => event.name).join(' · ')}>
+                      <HolidayIcon id={holiday.id} className="h-[18px] w-[18px] shrink-0 sm:h-5 sm:w-5" />
+                      <span className="sr-only">{cell.holidays.map(event => event.name).join(', ')}</span>
+                      {cell.holidays.length > 1 ? (
+                        <span aria-hidden="true" className="text-[8px] font-semibold leading-none text-text-main">+{cell.holidays.length - 1}</span>
+                      ) : (
+                        <span aria-hidden="true" className="ml-1 hidden truncate text-[10px] text-text-main lg:inline">{holiday.short}</span>
+                      )}
+                    </span>
+                  )}
                 </span>
                 {hasRevenue && (
                   <span className="text-right font-bold text-[10px] sm:text-sm text-primary break-words leading-tight">
@@ -223,6 +247,26 @@ const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSele
           })}
         </div>
       </div>
+      {monthHolidays.length > 0 && (
+        <section aria-labelledby="revenue-holidays-heading" className="rounded-lg bg-surface p-4 shadow-sm sm:p-6">
+          <h3 id="revenue-holidays-heading" className="text-sm font-semibold text-text-main">Ngày lễ trong tháng</h3>
+          <ul className="mt-2 divide-y divide-divider">
+            {monthHolidays.map(holiday => (
+                <li key={holiday.day + '-' + holiday.id} className="flex items-start gap-2 py-2">
+                  <HolidayIcon id={holiday.id} className="mt-0.5 h-[22px] w-[22px] shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-text-main">{holiday.name}</p>
+                    <p className="text-xs text-muted-strong">{holiday.official ? 'Lễ chính thức' : 'Dịp văn hóa'}</p>
+                  </div>
+                  <time className="shrink-0 text-sm tabular-nums text-text-main"
+                    dateTime={`${year}-${String(month + 1).padStart(2, '0')}-${String(holiday.day).padStart(2, '0')}`}>
+                    {holiday.day}/{month + 1}
+                  </time>
+                </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 };
