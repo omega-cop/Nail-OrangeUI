@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import App from '../App';
+import ManicureLoading from './ManicureLoading';
 import { usingCloudData, usingDataEmulator, usingStaging } from '../lib/firebase';
 import { SessionDraftContext } from '../hooks/useSessionDraft';
 import { useUpdateBlocker } from '../lib/pwaUpdate';
@@ -410,7 +411,7 @@ export default function AuthGate() {
       ? session.user : null;
   }
   if (session.status === 'restoring') {
-    return <AuthCard title="Đang khôi phục phiên"><p role="status" className="text-sm text-text-main">Vui lòng chờ…</p></AuthCard>;
+    return <ManicureLoading message="Đang khôi phục phiên…" />;
   }
   if (session.status === 'signed-out') return <SignInScreen {...actions} />;
   const retrySession = () => void run(retry.current);

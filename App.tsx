@@ -12,6 +12,7 @@ import Dashboard from './components/Dashboard';
 import ServiceManager from './components/ServiceManager';
 import CustomerList from './components/CustomerList';
 import RevenueCalendar from './components/RevenueCalendar';
+import ManicureLoading from './components/ManicureLoading';
 import MobileAccount, { type MobileAccountDetails } from './components/MobileAccount';
 import SeasonalHeader from './components/SeasonalHeader';
 import { HouseIcon } from '@phosphor-icons/react/dist/csr/House';
@@ -858,7 +859,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 export default function App(props: AppProps) {
   if (!usingCloudData) return <LocalApp {...props} />;
   if (!CloudApp) throw new Error('Bản build thiếu workspace Firestore.');
-  return <React.Suspense fallback={<p role="status" className="p-6 text-center">Đang tải dữ liệu…</p>}>
+  return <React.Suspense fallback={<ManicureLoading message="Đang tải dữ liệu…" />}>
     <CloudApp {...props} />
   </React.Suspense>;
 }
