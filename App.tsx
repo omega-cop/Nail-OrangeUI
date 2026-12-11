@@ -19,7 +19,7 @@ import { UsersThreeIcon } from '@phosphor-icons/react/dist/csr/UsersThree';
 import { UsersIcon, CloudArrowDownIcon, Cog6ToothIcon, SwatchIcon, BellIcon, ArrowRightOnRectangleIcon, CheckIcon, TrashIcon } from './components/icons';
 import { formatSpecificDateTime } from './utils/dateUtils';
 import { accountStorageKey } from './lib/accountStorage';
-import { usingCloudData, usingDataEmulator } from './lib/firebase';
+import { usingCloudData, usingDataEmulator, usingStaging } from './lib/firebase';
 import type { useCloudWorkspace, ActionResult } from './hooks/useCloudWorkspace';
 import { observedVersion } from './lib/data/observedVersion';
 import type { Revision } from './lib/data/firestoreRepositoryV2';
@@ -46,7 +46,7 @@ function LocalApp(props: AppProps) {
   return <AppView {...props} data={data} />;
 }
 
-const CloudApp = import.meta.env.DEV || import.meta.env.MODE === 'iphone-emulator'
+const CloudApp = import.meta.env.DEV || import.meta.env.MODE === 'iphone-emulator' || import.meta.env.MODE === 'staging'
   ? React.lazy(() => import('./components/CloudApp'))
   : null;
 
@@ -747,6 +747,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
             {shopName}
           </button>
           {usingDataEmulator && <span className="emulator-indicator ml-auto">Firebase Emulator</span>}
+          {usingStaging && <span className="staging-indicator ml-auto" title="Firebase DEV">DEV</span>}
           <div ref={settingsMenuRef} className="relative">
             <button
               onClick={() => setIsSettingsMenuOpen(prev => !prev)}
@@ -849,7 +850,8 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 };
 
 export default function App(props: AppProps) {
-  if (!usingCloudData || !CloudApp) return <LocalApp {...props} />;
+  if (!usingCloudData) return <LocalApp {...props} />;
+  if (!CloudApp) throw new Error('Bản build thiếu workspace Firestore.');
   return <React.Suspense fallback={<p role="status" className="p-6 text-center">Đang tải dữ liệu…</p>}>
     <CloudApp {...props} />
   </React.Suspense>;

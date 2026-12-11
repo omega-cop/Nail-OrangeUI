@@ -151,3 +151,8 @@ Kiểm thử mất kết nối giữa chừng và tiếp tục, nhập lặp ho�
 - **UI-02A và UI-02B qua kiểm tra kỹ thuật.** Banner Emulator đã chuyển thành nhãn trong header. UI-02B tinh chỉnh App Shell, Tổng quan, danh sách và form Hóa đơn. R1 đưa nền đỏ và surface kem vào shell, R2 đồng bộ Hóa đơn và Lịch hẹn, R3 dùng Clear Liquid Glass trung tính cho navbar mobile. Kết quả Playwright, regression, type-check và build nằm trong [PROGRESS](PROGRESS.md).
 - **Môi trường dùng chung.** Desktop và iPhone dùng một Vite HTTPS dev server cổng 3002 với Hot Reload và proxy đến Auth/Firestore Emulator. Dựng lại IP, chứng chỉ và dữ liệu mẫu riêng tại máy công ty theo [hướng dẫn iPhone](IPHONE_PWA_TEST.md).
 - **Bước tiếp theo.** Nghiệm thu thẩm mỹ R3 trong Safari và PWA Standalone trên iPhone thật, gồm safe area, bàn phím và thao tác một tay. Với DB-07, dùng bản HTTPS preview để thử offline và cập nhật PWA trên origin máy công ty. Theo dõi lỗi Firestore Listen từng thấy trên WebKit và cảnh báo bundle 500 kB. Chốt kết quả trước khi đề xuất phạm vi đợt 2 theo [kế hoạch bố cục](UI-02_LAYOUT_REDESIGN_PLAN.md).
+
+## STAGING-01 · DEV qua HTTPS
+
+- Chế độ build Staging đã triển khai và kiểm tra cục bộ. Mục tiêu cloud là Vercel project DEV riêng nhận `develop`, nối đúng Firebase `nail--dev` và chỉ mở cho tester. Phát hành chờ quyền cloud, xác minh gói, domain và kiểm soát ảnh hưởng của push tới project Vercel cũ.
+- Cổng nghiệm thu gồm đồng bộ cùng UID, cách ly UID, reconnect/offline, tên và icon DEV riêng, build ID, Vercel Authentication trên Safari/PWA Standalone và giữ các chế độ localhost hiện có. [Workflow triển khai và nghiệm thu](STAGING.md)

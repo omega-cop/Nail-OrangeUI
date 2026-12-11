@@ -24,6 +24,10 @@ body:has(.emulator-indicator) > .firebase-emulator-warning {
     @apply shrink-0 whitespace-nowrap text-xs font-semibold text-warning;
 }
 
+.staging-indicator {
+    @apply shrink-0 whitespace-nowrap rounded-lg bg-warning-surface px-2 py-1 text-xs font-bold text-warning;
+}
+
 /* Custom Scrollbar */
 .custom-scrollbar::-webkit-scrollbar {
     width: 6px;

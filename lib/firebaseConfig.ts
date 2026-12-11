@@ -9,6 +9,16 @@ export type FirebaseEnvironment = {
 
 const DEV_PROJECT_ID = 'nail--dev';
 
+export function getStagingOrigin(value: string | undefined): string {
+  const input = value?.trim() ?? '';
+  const origin = URL.parse(input);
+  if (!origin || origin.protocol !== 'https:' || origin.port || origin.hostname.includes('*')
+    || (input !== origin.origin && input !== `${origin.origin}/`)) {
+    throw new Error('NAIL_STAGING_ORIGIN phải là origin HTTPS của Staging.');
+  }
+  return origin.origin;
+}
+
 function requireEnv(env: FirebaseEnvironment, key: keyof FirebaseEnvironment): string {
   const value = env[key]?.trim();
   if (!value) {

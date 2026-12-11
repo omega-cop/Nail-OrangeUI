@@ -6,7 +6,7 @@ import path from 'path';
 import { readFileSync } from 'node:fs';
 import { isIPv4 } from 'node:net';
 import { randomBytes } from 'node:crypto';
-import { getDevFirebaseOptions } from './lib/firebaseConfig.ts';
+import { getDevFirebaseOptions, getStagingOrigin } from './lib/firebaseConfig.ts';
 
 const iphonePort = 3443;
 const iphoneDevPort = 3002;
@@ -14,13 +14,28 @@ const iphoneDevPort = 3002;
 const labPath = '/__nail_pwa_lab.json';
 const labEvents = new Set(['install-start', 'installed', 'install-redundant', 'activate-start', 'controller-seen', 'blocked-unresponsive', 'blocked-busy']);
 
-function pwaRelease(buildId: string, workerFile: string, iphone: boolean): Plugin {
+const pwaIconSizes = ['192x192', '512x512', 'maskable-512x512'] as const;
+
+function pwaRelease(buildId: string, workerFile: string, iphone: boolean, staging: boolean): Plugin {
   return {
     name: 'nail-pwa-release',
     generateBundle() {
       const coordinator = readFileSync(new URL('./lib/pwa-update-worker.js', import.meta.url), 'utf8');
       this.emitFile({ type: 'asset', fileName: workerFile,
         source: `self.nailPwaBuildId = ${JSON.stringify(buildId)};\nself.nailPwaLab = ${iphone};\n${coordinator}` });
+      if (staging) {
+        for (const size of pwaIconSizes) {
+          const fileName = `pwa-dev-${size}.png`;
+          this.emitFile({ type: 'asset', fileName, source: readFileSync(new URL(`./assets/staging/${fileName}`, import.meta.url)) });
+        }
+      }
+    },
+    transformIndexHtml(html) {
+      if (!staging) return html;
+      return html.replace('<title>Hóa Đơn Nail Spa</title>', '<title>Nail Spa DEV</title>')
+        .replace('name="apple-mobile-web-app-title" content="Nail Spa"', 'name="apple-mobile-web-app-title" content="Nail Spa DEV"')
+        .replaceAll('href="/pwa-', 'href="/pwa-dev-')
+        .replace('<div id="root"></div>', '<div id="root"><p class="p-6">Nail Spa DEV · Đang mở ứng dụng. Nếu màn hình không tải, kiểm tra lại địa chỉ Staging.</p></div>');
     },
     configurePreviewServer(server) {
       const events: Array<{ at: string; kind: string; build?: string; resource?: string; status?: number; device: string }> = [];
@@ -71,6 +86,12 @@ export default defineConfig(({ mode, command, isPreview }) => {
       ? Date.now().toString(36) + '-' + randomBytes(3).toString('hex')
       : 'dev';
     const workerFile = `pwa-update-${buildId}.js`;
+    const staging = mode === 'staging';
+    const stagingOrigin = staging ? getStagingOrigin(loadEnv(mode, root, 'NAIL_STAGING_').NAIL_STAGING_ORIGIN) : '';
+    if (staging && (command === 'serve' && !isPreview || loadEnv(mode, root, 'VITE_DATA_SOURCE').VITE_DATA_SOURCE?.trim())) {
+      throw new Error('Staging yêu cầu production build và VITE_DATA_SOURCE để trống.');
+    }
+    const iconPrefix = staging ? 'pwa-dev' : 'pwa';
     const iphone = mode === 'iphone-emulator';
     const iphoneHost = process.env.NAIL_IPHONE_HOST ?? '';
     const iphoneDev = iphone && command === 'serve' && !isPreview;
@@ -118,6 +139,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
     return {
       define: {
         __IPHONE_EMULATOR_ORIGIN__: JSON.stringify(iphone ? `https://${iphoneHost}:${iphoneDev ? iphoneDevPort : iphonePort}` : ''),
+        __STAGING_ORIGIN__: JSON.stringify(stagingOrigin),
         __PWA_BUILD_ID__: JSON.stringify(buildId),
       },
       build: iphone ? { outDir: 'dist-iphone' } : undefined,
@@ -128,14 +150,15 @@ export default defineConfig(({ mode, command, isPreview }) => {
       },
       plugins: [
         react(),
-        pwaRelease(buildId, workerFile, iphone),
+        pwaRelease(buildId, workerFile, iphone, staging),
         VitePWA({
           registerType: 'prompt',
           injectRegister: false,
           includeManifestIcons: false,
           manifest: {
-            name: 'Hóa Đơn Nail Spa Pro',
-            short_name: 'Nail Spa',
+            name: staging ? 'Nail Spa DEV · Staging' : 'Hóa Đơn Nail Spa Pro',
+            short_name: staging ? 'Nail Spa DEV' : 'Nail Spa',
+            ...(staging ? { id: '/?env=staging' } : {}),
             description: 'Quản lý doanh thu Nail Spa chuyên nghiệp',
             theme_color: '#ffffff',
             background_color: '#F6F5FB',
@@ -145,17 +168,17 @@ export default defineConfig(({ mode, command, isPreview }) => {
             scope: '/',
             icons: [
               {
-                src: 'pwa-192x192.png',
+                src: `${iconPrefix}-192x192.png`,
                 sizes: '192x192',
                 type: 'image/png'
               },
               {
-                src: 'pwa-512x512.png',
+                src: `${iconPrefix}-512x512.png`,
                 sizes: '512x512',
                 type: 'image/png'
               },
               {
-                src: 'pwa-maskable-512x512.png',
+                src: `${iconPrefix}-maskable-512x512.png`,
                 sizes: '512x512',
                 type: 'image/png',
                 purpose: 'maskable'
@@ -163,6 +186,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
             ]
           },
           workbox: {
+             ...(staging ? { cacheId: 'nail-staging' } : {}),
              globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
              globIgnores: ['**/pwa-update-*.js'],
              importScripts: [workerFile],

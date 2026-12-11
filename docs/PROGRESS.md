@@ -445,3 +445,11 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 - Trên máy công ty, dùng cấu hình DEV riêng và dựng lại IP, chứng chỉ, firewall và dữ liệu giả Emulator theo hướng dẫn iPhone. Ảnh kiểm thử và tệp cục bộ của máy nhà nằm ngoài Git.
 - Việc tiếp theo là nghiệm thu R3 trên Safari và PWA Standalone iPhone thật. Theo dõi safe area, bàn phím, thao tác một tay, offline và cập nhật PWA. Lỗi Firestore Listen từng thấy trên WebKit mô phỏng và cảnh báo bundle 500 kB vẫn cần theo dõi.
 - Chỉ push develop khi đã xác minh không kích hoạt deployment ngoài phạm vi. Repo từng dùng Vercel Preview và cấu hình hiện có trong Git chưa xác nhận đã tắt auto-deploy cho develop.
+
+## STAGING-01 · Build DEV cố định · 11/12/2026
+
+- Bổ sung mode `staging` yêu cầu HTTPS origin cụ thể. Build từ chối nguồn dữ liệu xung đột và Firebase sai cấu hình. Runtime kiểm tra đúng origin trước Auth và chọn workspace Firestore `nail--dev`. Build mặc định, Vite localhost và mode Emulator giữ cách chọn nguồn hiện có.
+- Nhãn DEV có trên màn đăng nhập và thanh ứng dụng. Build Staging phát hành manifest, Apple touch icon và bộ icon có dấu DEV riêng. Giữ logo gốc, scope, build ID trong Cài đặt và quy trình Auto Update DB-07.
+- Kiểm tra cục bộ gồm regression 18/18, type-check app/Node, build Staging và build mặc định. Build từ chối HTTP origin, sai project và nguồn Emulator xung đột. Chrome và WebKit mô phỏng render nhãn DEV ở đúng origin và dừng trước Auth ở origin khác trong kiểm tra cô lập. Manifest và precache chứa tài nguyên DEV, build mặc định không chứa chúng. Localhost đang hoạt động.
+- Phiên Vercel CLI đăng xuất và Firebase CLI cần đăng nhập lại. Domain đề xuất trả 404 thời điểm kiểm tra. Cloud chưa được cấu hình, chưa phát hành và chưa kiểm tra được gói hoặc quyền quản trị. Push chờ xác minh cấu hình Git của project Vercel cũ. Chưa nghiệm thu dữ liệu DEV nhiều thiết bị, cách ly UID, reconnect/offline trên domain cố định và Vercel Authentication trên iPhone thật.
+- Hướng dẫn dùng chung cho hai máy nằm trong [STAGING](STAGING.md). Giữ nguyên lockfile, Security Rules, project Vercel đang chạy và Production.

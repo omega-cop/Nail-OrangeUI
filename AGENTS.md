@@ -5,6 +5,7 @@
 - Kiểm tra `git status --short --branch` trước khi làm. Chỉ làm trên `develop` và Firebase DEV `nail--dev`. Giữ thay đổi chưa commit của người dùng. Branch `main`, Production và dữ liệu thật nằm ngoài phạm vi hiện tại.
 - Chỉ triển khai giai đoạn đã được duyệt. Báo cáo vấn đề cần sửa khi yêu cầu chỉ là review. Cần phê duyệt trước khi commit, push, merge, deploy Vercel, áp dụng Firestore Rules lên cloud hoặc thay đổi cấu hình dịch vụ. Push có thể tự kích hoạt Vercel Preview.
 - Giữ giao diện và hành vi nghiệp vụ hiện có. Không tự xóa Local Storage, ghi đè dữ liệu người dùng, tự nhập dữ liệu legacy hoặc chạy `npm audit fix --force`.
+- Với STAGING-01, dùng [workflow Staging](docs/STAGING.md). Chỉ nối `develop` với project Vercel DEV riêng sau khi xác minh push không kích hoạt project cũ. Dùng Firebase `nail--dev`, quyền tester và dữ liệu giả.
 
 ## Cách làm việc
 
