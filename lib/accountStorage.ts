@@ -1,4 +1,5 @@
 type NailStorageKey =
+  | 'avatarId'
   | 'nailSpaBills'
   | 'nailSpaBookings'
   | 'nailSpaCustomers'

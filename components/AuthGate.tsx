@@ -349,7 +349,16 @@ function SignedInApp({ user, locked, retry, ...actions }: AuthActions & {
   return (
     <SessionDraftContext.Provider value={draftContext}>
       <div hidden={locked}>
-        <App uid={user.uid} onOpenAccount={openAccount} sessionLocked={locked} />
+        <App uid={user.uid} onOpenAccount={openAccount} sessionLocked={locked} account={{
+          email: user.email,
+          hasGoogle: user.providerData.some(provider => provider.providerId === 'google.com'),
+          googlePhotoUrl: user.providerData.find(provider => provider.providerId === 'google.com')?.photoURL,
+          hasPassword: user.providerData.some(provider => provider.providerId === 'password'),
+          busy: actions.busy,
+          notice: actions.notice,
+          clearNotice: actions.clearNotice,
+          logout,
+        }} />
         {!locked && accountOpen && <AccountDialog user={user} {...actions} close={closeAccount}
           passwordLink={passwordLink} logout={logout} />}
       </div>

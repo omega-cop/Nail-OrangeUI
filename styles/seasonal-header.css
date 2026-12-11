@@ -1,0 +1,154 @@
+.seasonal-header {
+    display: none;
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(48%, 154px);
+    overflow: hidden;
+    pointer-events: none;
+}
+
+@media (max-width: 1023px) {
+    .seasonal-header { display: block; }
+
+    .app-toolbar > :is(button, .staging-indicator) {
+        position: relative;
+        z-index: 1;
+    }
+}
+
+.seasonal-header[data-season="christmas"] {
+    width: 100%;
+}
+
+.seasonal-snowfall {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(65%, 245px);
+    mask-image: linear-gradient(to right, transparent, black 32%);
+}
+
+.seasonal-snowman {
+    position: absolute;
+    width: 58px;
+    right: 1px;
+    bottom: 2px;
+}
+
+.app-toolbar:has(.staging-indicator) .seasonal-snowman {
+    right: 35px;
+}
+
+.seasonal-snowbank {
+    position: absolute;
+    inset: auto 0 0;
+    width: 100%;
+    height: 6px;
+    mask-image: linear-gradient(to right, rgb(0 0 0 / .32), black 74%);
+}
+
+.seasonal-art {
+    position: absolute;
+    inset: auto 0 0;
+    width: 100%;
+    max-height: 100%;
+}
+
+.seasonal-apricot {
+    opacity: .94;
+}
+
+.seasonal-flake {
+    position: absolute;
+    top: -10px;
+    left: var(--flake-x);
+    width: var(--flake-size);
+    height: var(--flake-size);
+    color: #fff9f2;
+    opacity: var(--flake-alpha);
+    animation: seasonal-snow linear infinite;
+}
+
+.seasonal-header[data-season="new-year"] {
+    --firework-cycle: 7.2s;
+}
+
+.seasonal-launch {
+    animation: seasonal-launch var(--firework-cycle) cubic-bezier(.3, .45, .35, 1) infinite both;
+}
+
+.seasonal-burst {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: seasonal-firework var(--firework-cycle) ease-out infinite both;
+}
+
+.seasonal-new-year-greeting {
+    font: italic 700 14px Georgia, serif;
+    letter-spacing: -.15px;
+    text-shadow: 0 1px 2px #760e15, 0 0 5px rgb(255 205 117 / .38);
+    animation: seasonal-greeting var(--firework-cycle) ease-in-out infinite both;
+}
+
+.seasonal-blossom {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: seasonal-bloom 630ms cubic-bezier(.2, .65, .35, 1) both;
+}
+
+.seasonal-envelope {
+    transform-box: fill-box;
+    transform-origin: center top;
+    animation: seasonal-sway 5.2s ease-in-out infinite alternate;
+}
+
+.seasonal-header[data-paused] :is(.seasonal-flake, .seasonal-launch, .seasonal-burst, .seasonal-new-year-greeting, .seasonal-blossom, .seasonal-envelope) {
+    animation-play-state: paused;
+}
+
+@keyframes seasonal-snow {
+    0% { transform: translate3d(-4px, 0, 0); opacity: 0; }
+    18% { opacity: var(--flake-alpha); }
+    50% { transform: translate3d(6px, 48px, 0); }
+    87% { opacity: var(--flake-alpha); }
+    100% { transform: translate3d(-2px, 105px, 0); opacity: 0; }
+}
+
+@keyframes seasonal-launch {
+    0% { transform: translate(0, 0); opacity: 0; }
+    4% { opacity: .8; }
+    12% { transform: translate(var(--launch-x), var(--launch-y)); opacity: .65; }
+    16%, 100% { transform: translate(var(--launch-x), var(--launch-y)); opacity: 0; }
+}
+
+@keyframes seasonal-firework {
+    0%, 11% { transform: scale(.2); opacity: 0; }
+    19% { transform: scale(.72); opacity: .68; }
+    27% { transform: scale(.97); opacity: .8; }
+    46%, 100% { transform: scale(1.18); opacity: 0; }
+}
+
+@keyframes seasonal-greeting {
+    0%, 15% { transform: translateY(2px); opacity: 0; }
+    29%, 71% { transform: translateY(0); opacity: 1; }
+    90%, 100% { transform: translateY(0); opacity: 0; }
+}
+
+@keyframes seasonal-bloom {
+    from { transform: scale(.12); opacity: .06; }
+    to { transform: scale(1); opacity: 1; }
+}
+
+@keyframes seasonal-sway {
+    from { transform: rotate(-5deg); }
+    to { transform: rotate(5deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .seasonal-header :is(.seasonal-flake, .seasonal-launch, .seasonal-burst, .seasonal-new-year-greeting, .seasonal-blossom, .seasonal-envelope) {
+        animation: none;
+    }
+
+    .seasonal-flake { top: var(--flake-rest); }
+    .seasonal-burst { opacity: .46; }
+    .seasonal-launch { display: none; }
+}
