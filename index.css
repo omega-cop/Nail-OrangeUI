@@ -15,6 +15,14 @@ body {
     min-height: 100vh;
 }
 
+@media (display-mode: standalone) and (max-width: 1023px) {
+    html,
+    body:has(.app-shell),
+    #root:has(.app-shell) {
+        background: rgb(var(--color-shell));
+    }
+}
+
 /* Keep the SDK warning until the app renders its inline Emulator label. */
 body:has(.emulator-indicator) > .firebase-emulator-warning {
     display: none;
@@ -645,6 +653,20 @@ input, select, textarea {
 .invoice-editor--refined .invoice-action-buttons > button { border-radius: var(--radius-full); }
 
 @media (max-width: 767px) {
+    .invoice-native-picker {
+        -webkit-appearance: none;
+        appearance: none;
+        display: block;
+        box-sizing: border-box;
+        height: calc(1.5em + 1.25rem);
+    }
+
+    .invoice-native-picker::-webkit-date-and-time-value {
+        min-width: 0;
+        margin: 0;
+        text-align: start;
+    }
+
     .invoice-editor--refined .invoice-customer-fields { padding-bottom: .25rem; }
     .invoice-editor--refined .invoice-customer-fields > :not([hidden]) ~ :not([hidden]) { margin-top: .75rem; }
     .invoice-editor--refined .invoice-customer-fields textarea { min-height: 4rem; }
