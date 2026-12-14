@@ -61,7 +61,7 @@ type AuthActions = { busy: boolean; notice: Notice | null; run: RunAction; clear
 function SignInScreen({ busy, notice, run, clearNotice }: AuthActions) {
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
   const [email, setEmail] = useState('');
-  const [remember, setRemember] = useState(false);
+  const [remember, setRemember] = useState(true);
   const title = mode === 'reset' ? 'Quên mật khẩu' : mode === 'register' ? 'Đăng ký' : 'Đăng nhập';
 
   function changeMode(next: typeof mode) {
