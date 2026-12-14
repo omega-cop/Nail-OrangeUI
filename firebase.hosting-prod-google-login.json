@@ -1,0 +1,13 @@
+{
+  "hosting": {
+    "site": "nail--prod",
+    "public": "dist-prod-google-login",
+    "predeploy": "node scripts/requireProdProject.ts",
+    "headers": [
+      {
+        "source": "**",
+        "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+      }
+    ]
+  }
+}

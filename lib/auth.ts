@@ -23,6 +23,7 @@ import {
 } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
 import { firebaseApp, iphoneEmulatorOrigin, usingCloudData, usingDataEmulator, usingStaging } from './firebase';
+import { googleProvider } from './googleProvider';
 import { runPasswordLink, type PasswordLinkStage } from './passwordLink';
 
 const auth = initializeAuth(firebaseApp, {
@@ -151,12 +152,6 @@ function requireVerifiedUser(user: Account) {
     throw new FirebaseError('auth/unverified-email', '');
   }
   return user.email;
-}
-
-function googleProvider() {
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
-  return provider;
 }
 
 function selectPersistence(remember: boolean) {

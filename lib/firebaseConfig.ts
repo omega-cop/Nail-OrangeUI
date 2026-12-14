@@ -8,6 +8,33 @@ export type FirebaseEnvironment = {
 };
 
 const DEV_PROJECT_ID = 'nail--dev';
+export const PROD_PROJECT_ID = 'nail--prod';
+export const PROD_PROJECT_NUMBER = '296059382294';
+export const PROD_APP_ID = '1:296059382294:web:f0c3c150e3f7e70fe2a337';
+export const PROD_ORIGIN = `https://${PROD_PROJECT_ID}.web.app`;
+export const PROD_BUILD_MODE = 'nail-prod';
+export const PROD_ACCESS_CLAIM = 'productionUser';
+
+export function requireProdOrigin(origin: string) {
+  if (origin !== PROD_ORIGIN) throw new Error('Bản Production chỉ hoạt động tại origin Production đã duyệt.');
+}
+
+export function getProdFirebaseOptions(env: Record<string, string | undefined>) {
+  const expected = {
+    NAIL_PROD_PROJECT_ID: PROD_PROJECT_ID,
+    NAIL_PROD_AUTH_DOMAIN: `${PROD_PROJECT_ID}.firebaseapp.com`,
+    NAIL_PROD_MESSAGING_SENDER_ID: PROD_PROJECT_NUMBER,
+    NAIL_PROD_APP_ID: PROD_APP_ID,
+  };
+  for (const [key, value] of Object.entries(expected)) {
+    if (env[key]?.trim() !== value) throw new Error(`${key} does not match Firebase Production.`);
+  }
+  const apiKey = env.NAIL_PROD_API_KEY?.trim();
+  if (!apiKey) throw new Error('Missing NAIL_PROD_API_KEY.');
+  if (env.NAIL_PROD_STORAGE_BUCKET?.trim()) throw new Error('Production requires an empty storageBucket.');
+  return { projectId: PROD_PROJECT_ID, authDomain: expected.NAIL_PROD_AUTH_DOMAIN,
+    messagingSenderId: PROD_PROJECT_NUMBER, appId: PROD_APP_ID, apiKey };
+}
 
 export function getStagingOrigin(value: string | undefined): string {
   const input = value?.trim() ?? '';

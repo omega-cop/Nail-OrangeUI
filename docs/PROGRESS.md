@@ -592,3 +592,7 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 - Bật mặc định **Ghi nhớ trên thiết bị tin cậy**. Email/Mật khẩu và Google dùng chung lựa chọn `browserLocalPersistence` hoặc `browserSessionPersistence` khi bỏ chọn. Phiên theo phiên bản cũ áp dụng mặc định mới ở lần đăng nhập kế tiếp. Firebase quản lý thông tin phiên.
 - Type-check, build và 56/56 test local đạt. Chromium với phản hồi Firebase giả đạt các ca chế độ thiết bị dùng chung, đóng/mở trình duyệt, chờ khôi phục phiên, refresh token, đổi service worker, đăng xuất, đổi UID và khóa email chưa xác minh. Luồng Production vẫn chờ nghiệm thu riêng.
 - Phạm vi phát hành đã duyệt là Firebase DEV qua PR vào `develop`. Nghiệm thu còn lại trên iPhone Home Screen bằng tài khoản DEV đã duyệt, gồm Email/Mật khẩu và Google với tùy chọn bật/tắt, buộc đóng rồi mở lại cùng origin, và cập nhật giữa hai build cùng origin.
+
+## PROD-03A · 15/12/2026
+
+- Phạm vi được duyệt gồm trang đăng nhập Google riêng cho Nail Spa Production. Xem [quy trình](PROD-03A.md). Firestore tiếp tục deny-all và tài khoản chờ kích hoạt.

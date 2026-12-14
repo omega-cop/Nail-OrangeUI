@@ -27,3 +27,4 @@ firestore-debug.log*
 # System files
 .DS_Store
 Thumbs.db
+dist-prod-google-login/
