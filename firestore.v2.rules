@@ -233,9 +233,13 @@ service cloud.firestore {
         let path = record('bookings', data.sourceBookingId);
         let old = get(path).data;
         return id(data.sourceBookingId) && key == 'booking_' + data.sourceBookingId
-          && data.date == request.time && !existsAfter(path)
-          && data.diff(old).affectedKeys().hasOnly(['revision', 'createOperationId', 'lastOperationId',
-            'createdAtServer', 'updatedAt', 'date', 'sourceBookingId', 'bookingCreatedAt']);
+          && exists(path) && !existsAfter(path)
+          && (data.versionId == old.versionId
+            ? data.date == request.time
+              && data.diff(old).affectedKeys().hasOnly(['revision', 'createOperationId', 'lastOperationId',
+                'createdAtServer', 'updatedAt', 'date', 'sourceBookingId', 'bookingCreatedAt'])
+            : data.get('customerId', '') == old.get('customerId', '')
+              && validSnapshot('bills', key, data, {}));
       }
 
       function conversionOf(key, data, old) {

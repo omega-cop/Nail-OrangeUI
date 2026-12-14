@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { View } from '../types';
 import type { FirestoreV2Repository, SaleHeader, SalesScope, Workspace } from '../lib/data/firestoreRepositoryV2';
 import type { ReadObserver } from '../lib/data/sharedReads';
-import { dashboardRange, monthRange, reminderRange, todayInShop } from '../lib/data/salesRanges';
+import { dashboardRange, monthRange, todayInShop } from '../lib/data/salesRanges';
+import { businessDateBounds } from '../lib/data/businessDates';
 
 const noSales: SaleHeader[] = [];
 const noCustomers: Workspace['customers'] = [];
@@ -79,28 +80,28 @@ export function useRealtimeWorkspace(repo: FirestoreV2Repository | null, view: V
   useEffect(() => {
     if (!repo) return;
     const updateDay = () => setToday(todayInShop());
-    const timer = setInterval(updateDay, 30000);
+    const { end } = businessDateBounds({ from: today, through: today });
+    const timer = setTimeout(updateDay, Math.max(0, +end - Date.now()));
     document.addEventListener('visibilitychange', updateDay);
     return () => {
-      clearInterval(timer);
+      clearTimeout(timer);
       document.removeEventListener('visibilitychange', updateDay);
     };
-  }, [repo]);
+  }, [repo, today]);
 
   const catalogNeeded = view === 'services' || view === 'editor';
   const customersNeeded = view === 'customers' || view === 'editor';
   const ranges = useMemo(() => view === 'revenue-calendar' ? monthRange(month || today.slice(0, 7)) : dashboardRange(today),
     [month, today, view]);
-  const reminder = useMemo(() => reminderRange(today), [today]);
   const reportNeeded = view === 'dashboard' || view === 'revenue-calendar';
   const report = useCallback<Subscribe<SaleHeader[]>>((active, observer) => active.observeSales(
     { group: 'bills', dates: ranges }, undefined, { ...observer, value: (page, source) => observer.value(page.rows, source) }),
   [ranges.from, ranges.through]);
-  const reminders = useCallback<Subscribe<SaleHeader[]>>((active, observer) => active.observeSales(
-    { group: 'bookings', dates: reminder }, undefined, { ...observer, value: (page, source) => observer.value(page.rows, source) }),
-  [reminder]);
+  const bookingsToday = useCallback<Subscribe<SaleHeader[]>>((active, observer) => active.observeSales(
+    { group: 'bookings', dates: { from: today, through: today } }, undefined,
+    { ...observer, value: (page, source) => observer.value(page.rows, source) }), [today]);
   const sales = useObserved(repo, reportNeeded ? ranges.from + ranges.through : null, refresh, report, onError);
-  const due = useObserved(repo, today, refresh, reminders, onError);
+  const todayRows = useObserved(repo, view === 'dashboard' ? today : null, refresh, bookingsToday, onError);
   const billHistory = useHistory(repo, allBills, customersNeeded, refresh, onError);
   const bookingHistory = useHistory(repo, allBookings, view === 'editor', refresh, onError);
   const shop = useObserved(repo, 'shop', refresh, settings, onError);
@@ -109,11 +110,10 @@ export function useRealtimeWorkspace(repo: FirestoreV2Repository | null, view: V
   const categoryRows = useObserved(repo, catalogNeeded ? 'catalog' : null, refresh, categories, onError);
   return {
     bills: sales?.value ?? billHistory?.value ?? noSales,
-    bookings: bookingHistory?.value ?? due?.value ?? noSales,
-    due: due?.value ?? noSales,
-    dueReady: Boolean(due),
-    serverReady: due?.source === 'server' && shop?.source === 'server',
-    offline: [due, shop, sales, people, serviceRows, categoryRows].some(result => result?.source === 'cache'),
+    bookings: bookingHistory?.value ?? todayRows?.value ?? noSales,
+    todayBookings: todayRows?.value ?? noSales,
+    serverReady: shop?.source === 'server' && (view !== 'dashboard' || todayRows?.source === 'server'),
+    offline: [todayRows, shop, sales, people, serviceRows, categoryRows].some(result => result?.source === 'cache'),
     services: serviceRows?.value ?? noServices,
     categories: categoryRows?.value ?? null,
     customers: people?.value ?? noCustomers,

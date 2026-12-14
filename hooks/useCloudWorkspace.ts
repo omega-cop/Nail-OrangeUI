@@ -9,7 +9,7 @@ import { useRealtimeWorkspace } from './useRealtimeWorkspace';
 import { SessionDraftContext, useSessionDraft } from './useSessionDraft';
 import { useUpdateBlocker } from '../lib/pwaUpdate';
 import { formatCurrency, formatSpecificDateTime } from '../utils/dateUtils';
-import type { Bill, Booking, Customer, PredefinedService, ServiceCategory, View } from '../types';
+import type { Bill, Booking, Customer, PredefinedService, ServiceCategory, ServiceItem, View } from '../types';
 
 export type ActionResult = void | boolean | Promise<void | boolean>;
 type Group = 'bills' | 'bookings' | 'customers' | 'services';
@@ -356,12 +356,14 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
     });
   }
 
-  function convert(id: string, expected?: Revision) {
+  function convert(source: Booking, input: Bill) {
+    const { id: sourceId } = source;
+    const { id: _id, ...draft } = input;
+    const expected = observedVersion(source);
     return run(async repo => {
-      await withTicket(repo, 'bookings:convert:' + id, id, id, () => {
-        const version = expected ?? workspace.bookings.find(row => row.data.id === id)?.version;
-        if (!version) throw new RepositoryError('conflict', 'Lịch hẹn đã thay đổi. Hãy tải lại.');
-        return (active, attempt) => active.convertBooking(attempt.id, version, attempt.operation, attempt);
+      await withTicket(repo, 'bookings:convert:' + sourceId, sourceId, { expected, draft }, () => {
+        if (!expected) throw new RepositoryError('conflict', 'Lịch hẹn đã thay đổi. Hãy tải lại.');
+        return (active, attempt) => active.convertBooking(attempt.id, expected, attempt.operation, attempt, draft);
       }, true);
     });
   }
@@ -373,7 +375,12 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
     setLoading(true);
     try {
       const row = workspace[group].find(item => item.data.id === id) ?? await repo.readOne(group, id);
-      if (!row) return null;
+      if (!row) {
+        if (group === 'bookings' && generation === session.current && matchesAccount()) {
+          setError('Lịch hẹn đã được xử lý hoặc đã bị xóa. Hãy tải lại danh sách lịch hẹn.');
+        }
+        return null;
+      }
       const result = await repo.detail(group, row);
       return generation === session.current && accessible.current && matchesAccount() ? withObservedVersion(result, row.version) : null;
     } catch (reason) {
@@ -404,7 +411,24 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
   const bills = useMemo(() => workspace.bills.map(row => ({ ...row.data, items: [] })), [workspace.bills]);
   const bookings = useMemo(() => workspace.bookings.map(row => withObservedVersion({ ...row.data, items: [] }, row.version)),
     [workspace.bookings]);
-  const dueBookings = useMemo(() => workspace.due.map(row => withObservedVersion({ ...row.data, items: [] }, row.version)), [workspace.due]);
+  const todayBookings = useMemo(() => workspace.todayBookings.map(row =>
+    withObservedVersion({ ...row.data, items: [] }, row.version)), [workspace.todayBookings]);
+  const [todayPreview, setTodayPreview] = useState<{
+    repo: FirestoreV2Repository;
+    rows: typeof workspace.todayBookings;
+    items: Map<string, ServiceItem[]>;
+  }>();
+  const todayRows = workspace.todayBookings;
+  useEffect(() => {
+    if (!realtimeRepository || view !== 'dashboard' || !todayRows.length) return;
+    let active = true;
+    void realtimeRepository.previews(todayRows.slice(0, 3)).then(items => {
+      if (active) setTodayPreview({ repo: realtimeRepository, rows: todayRows, items });
+    }, reason => { if (active) reportError(reason); });
+    return () => { active = false; };
+  }, [realtimeRepository, view, todayRows, reportError]);
+  const todayPreviews = todayPreview && todayPreview.repo === realtimeRepository && todayPreview.rows === todayRows
+    ? todayPreview.items : undefined;
   const services = useMemo(() => workspace.services.map(row => withObservedVersion(row.data, row.version)), [workspace.services]);
   const customers = useMemo(() => workspace.customers.map(row => withObservedVersion(row.data, row.version)), [workspace.customers]);
   const categoryRows = useMemo(() => workspace.categories?.data.map(row => withObservedVersion(row,
@@ -425,7 +449,7 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
     },
     ready: realtimeRepository !== null, loading, viewLoading: workspace.loading, saving,
     error: writeFailure?.text ?? error, saved, reload, convert, detail, exportSnapshot,
-    realtimeRepository, setView, setMonth, refresh, reportError, dueBookings, dueReady: workspace.dueReady,
+    realtimeRepository, setView, setMonth, refresh, reportError, todayBookings, todayPreviews,
     offline: workspace.offline || connection === 'unavailable', checkingConnection: connection === 'checking',
     writeError: writeFailure?.code, outcomeUnknown: Boolean(unknown), retryUnknown,
     inspectConflict: conflictTarget ? inspectConflict : undefined, conflictPreview,

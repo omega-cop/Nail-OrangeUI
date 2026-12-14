@@ -18,10 +18,11 @@ interface BillEditorProps {
   isBooking?: boolean;
   linkCustomers?: boolean;
   saving?: boolean;
+  convertingBooking?: boolean;
 }
 
 const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, services, categories, customerNames,
-  customers = [], isBooking = false, linkCustomers = false, saving = false }) => {
+  customers = [], isBooking = false, linkCustomers = false, saving = false, convertingBooking = false }) => {
   const [customerName, setCustomerName] = useState('');
   const [customerId, setCustomerId] = useState<string>();
   const [date, setDate] = useState(getTodayDateString());
@@ -109,6 +110,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
   }, [customerName, customers, customerId, linkCustomers]);
 
   const updateSuggestions = (value: string) => {
+    if (convertingBooking) return;
     if (value) {
         const input = value.toLowerCase();
         const profiles = linkCustomers ? customers.filter(row => row.name.toLowerCase().includes(input))
@@ -128,7 +130,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
   const handleCustomerNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setCustomerName(value);
-    setCustomerId(undefined);
+    if (!convertingBooking) setCustomerId(undefined);
     updateSuggestions(value);
   };
 
@@ -190,7 +192,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
     const item = { ...newItems[index] };
     const service = services.find(s => s.id === item.serviceId);
     
-    const snapshotPrice = linkCustomers ? unitPrices.current.get(item.id) : undefined;
+    const snapshotPrice = linkCustomers || convertingBooking ? unitPrices.current.get(item.id) : undefined;
     if (snapshotPrice !== undefined) {
         item.quantity = isNaN(newQuantity) ? 0 : newQuantity;
         item.price = snapshotPrice * item.quantity;
@@ -288,7 +290,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
     const billData = {
       id: bill?.id || '',
       customerName: customerName.trim(),
-      ...(linkCustomers && customerId ? { customerId } : {}),
+      ...((linkCustomers || convertingBooking) && customerId ? { customerId } : {}),
       date: finalDate.toISOString(),
       items: finalItems,
       total: finalTotal,
@@ -376,7 +378,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
     <form onSubmit={handleSubmit} onChangeCapture={() => setDirty(true)} className={isBooking ? 'invoice-editor' : 'invoice-editor invoice-editor--refined'}
       data-keyboard-open={keyboardOpen ? 'true' : undefined}>
       <h2 className={isBooking ? 'mb-5 text-2xl font-bold tracking-tight sm:mb-7 sm:text-4xl' : 'workspace-title mb-5 sm:mb-7'}>
-        {isBooking ? (bill ? 'Chỉnh sửa lịch hẹn' : 'Tạo lịch hẹn') : (bill ? 'Chỉnh sửa hóa đơn' : 'Tạo hóa đơn')}
+        {isBooking ? (bill ? 'Chỉnh sửa lịch hẹn' : 'Tạo lịch hẹn') : (bill && !convertingBooking ? 'Chỉnh sửa hóa đơn' : 'Tạo hóa đơn')}
       </h2>
       <div className="invoice-layout">
         <div className={isBooking ? 'min-w-0 space-y-4' : 'workspace-surface invoice-fields min-w-0 space-y-4'}>
@@ -493,6 +495,9 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
                       <div className="invoice-select">
                         <select id={`invoice-service-${index}`} value={item.serviceId} onChange={event => handleItemChange(index, event.target.value)}
                           required className={inputBaseClasses}>
+                          {convertingBooking && item.serviceId && !serviceDef && (
+                            <option value={item.serviceId}>{item.name}</option>
+                          )}
                           {serviceOptions}
                         </select>
                         {!isBooking && <ChevronDownIcon className="invoice-select-icon" aria-hidden="true" />}
@@ -513,7 +518,7 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
                       </div>
                     )}
                   </div>
-                  {serviceDef?.allowQuantity && (
+                  {(serviceDef?.allowQuantity || (convertingBooking && item.serviceId)) && (
                     <label className="block w-24 text-sm font-semibold text-muted-strong">
                       Số lượng
                       <input type="number" min="1" value={item.quantity === 0 ? '' : item.quantity}

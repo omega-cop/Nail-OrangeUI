@@ -707,7 +707,8 @@ export class FirestoreV2Repository {
     });
   }
 
-  async convertBooking(key: string, expected: Revision, operationId: string = crypto.randomUUID(), attempt: WriteAttempt = {}) {
+  async convertBooking(key: string, expected: Revision, operationId: string = crypto.randomUUID(),
+    attempt: WriteAttempt = {}, draft?: Draft<'bills'>) {
     const id = 'booking_' + key;
     return this.execute(async op => {
       await this.checkOnline(op);
@@ -716,18 +717,43 @@ export class FirestoreV2Repository {
       const confirmed = (bill: DocumentSnapshot) => {
         const sourceVersion = attempt.sourceVersion ?? expected.snapshotId;
         return bill.get('sourceBookingId') === key && (bill.get('createOperationId') === operationId
-          || (sourceVersion !== undefined && bill.get('versionId') === sourceVersion));
+          || (!draft && sourceVersion !== undefined && bill.get('versionId') === sourceVersion));
       };
+      const checkSource = (booking: DocumentSnapshot, existing: DocumentSnapshot) => {
+        if (!booking.exists() || existing.exists()) {
+          if (recovering && !existing.exists()) throw offline(true);
+          throw new RepositoryError('conflict', 'Lịch hẹn đã được xử lý hoặc đã bị xóa. Hãy tải lại danh sách lịch hẹn.');
+        }
+        if (!matches(booking, expected)) throw recovering ? offline(true) : conflict();
+      };
+      let editedHeader: DocumentData | undefined;
+      if (draft) {
+        validateDraftKeys('bills', draft);
+        validateNewTotal({ ...draft, id });
+        const { items, date, ...header } = draft;
+        editedHeader = { ...clean(header), date: Timestamp.fromDate(parseInstant(date)), versionId: operationId };
+        const [booking, existing] = await Promise.all([
+          this.readDocument(this.ref('bookings', key)), this.readDocument(target),
+        ]);
+        if (!booking.exists() && existing.exists() && confirmed(existing)) return id;
+        checkSource(booking, existing);
+        requireData(draft.customerId === booking.get('customerId'), 'Không thể đổi liên kết khách hàng khi chuyển lịch hẹn.');
+        await this.stageDraft(operationId, { group: 'bills', target: id,
+          rows: items.map(({ id: rowKey, ...item }) => ({ ...clean(item), key: rowKey })),
+        }, op);
+      }
       try {
         await this.publish(op, async (tx, marker) => {
           const source = this.ref('bookings', key);
           const [booking, existing] = await Promise.all([tx.get(source), tx.get(target)]);
           if (!booking.exists() && existing.exists() && confirmed(existing)) return;
-          if (existing.exists() || !booking.exists() || !matches(booking, expected)) throw recovering ? offline(true) : conflict();
-          const { bookingCreatedAt, ...data } = booking.data();
+          if (draft) checkSource(booking, existing);
+          else if (existing.exists() || !booking.exists() || !matches(booking, expected)) throw recovering ? offline(true) : conflict();
+          const { bookingCreatedAt, ...data } = booking.data()!;
           attempt.sourceVersion ??= data.versionId;
+          if (editedHeader) tx.update(this.ref('versions', operationId), { state: 'sealed', updatedAt: serverTimestamp() });
           tx.set(target, {
-            ...data, revision: 1, date: serverTimestamp(), sourceBookingId: key,
+            ...(editedHeader ?? { ...data, date: serverTimestamp() }), schemaVersion: 2, revision: 1, sourceBookingId: key,
             createOperationId: operationId, lastOperationId: operationId,
             createdAtServer: serverTimestamp(), updatedAt: serverTimestamp(),
           });
