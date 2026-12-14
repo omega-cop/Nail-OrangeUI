@@ -162,7 +162,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
             short_name: staging ? 'Nail Spa DEV' : 'Nail Spa',
             ...(staging ? { id: '/?env=staging' } : {}),
             description: 'Quản lý doanh thu Nail Spa chuyên nghiệp',
-            theme_color: '#ffffff',
+            theme_color: '#850C0E',
             background_color: '#F6F5FB',
             display: 'standalone',
             orientation: 'portrait',

@@ -440,10 +440,10 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
                           type="date"
                           value={date}
                           onChange={(e) => setDate(e.target.value)}
-                          onClick={(e) => (e.currentTarget as any).showPicker?.()}
+                          onClick={event => event.currentTarget.showPicker?.()}
                           required
                           min={isBooking ? (linkCustomers ? businessDate(new Date().toISOString()) : getTodayDateString()) : undefined}
-                          className={`${inputBaseClasses} [color-scheme:light] cursor-pointer`}
+                          className={`${inputBaseClasses} invoice-native-picker [color-scheme:light] cursor-pointer`}
                       />
                       </div>
                       <div>
@@ -453,9 +453,9 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
                           type="time"
                           value={time}
                           onChange={(e) => setTime(e.target.value)}
-                          onClick={(e) => (e.currentTarget as any).showPicker?.()}
+                          onClick={event => event.currentTarget.showPicker?.()}
                           required
-                          className={`${inputBaseClasses} [color-scheme:light] cursor-pointer`}
+                          className={`${inputBaseClasses} invoice-native-picker [color-scheme:light] cursor-pointer`}
                       />
                       </div>
                   </div>

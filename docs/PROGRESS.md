@@ -585,3 +585,4 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 
 - CTA nổi và nút lên đầu trang dùng trạng thái navbar hiện có, hạ/nâng theo kích thước thật của navbar. Khách hàng mobile dùng mặt kem 16 px và danh sách có divider, giữ dữ liệu và thao tác hiện hành.
 - Chuẩn hóa các nút nghiệp vụ theo mẫu Tạo hóa đơn đã đo và cập nhật skill Nail Design System. Typecheck, hồi quy khách mới 2/2 và Playwright Chromium/WebKit đạt ở 320, 390, 430 và 1440 px. Safe area 34 px được mô phỏng trên Chromium. Chờ nghiệm thu thiết bị thật.
+- UI-04-FIX-01 đồng bộ kích thước trường Ngày/Giờ trong form tạo/sửa Hóa đơn và Lịch hẹn, giữ native picker. PWA dùng status bar xuyên nền header Deep Red và giữ padding safe area hiện có. Typecheck, kiểm tra manifest và Playwright Chromium/WebKit đạt ở 320, 375, 390, 430 và 1440 px. Mô phỏng Chromium xác nhận safe area trên 47 px và dưới 34 px. Cần nghiệm thu picker và status bar trên iOS PWA thật.
