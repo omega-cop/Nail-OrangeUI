@@ -321,7 +321,7 @@ input, select, textarea {
     line-height: 1.25;
 }
 
-.sales-list { position: relative; padding-bottom: 4.5rem; }
+.sales-list { position: relative; }
 .sales-create {
     position: fixed;
     z-index: 32;
@@ -340,20 +340,32 @@ input, select, textarea {
 }
 
 @media (max-width: 767px) {
-    .sales-create {
-        bottom: 0;
-        padding-block: .5rem calc(var(--app-bottom-space) + .125rem);
-        background: rgb(var(--color-shell));
+    .app-workspace:has(.sales-list) {
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+        min-height: 100dvh;
     }
 
-    .sales-create-button {
-        background: rgb(var(--color-on-shell));
-        color: rgb(var(--color-shell));
-        box-shadow: none;
+    .app-main:has(.sales-list),
+    [data-workspace-view="list"]:has(.sales-list),
+    .sales-list {
+        display: flex;
+        flex: 1 0 auto;
+        flex-direction: column;
     }
 
-    .sales-create-button:is(:hover, :active) { background: rgb(var(--color-surface-secondary)); }
-    .sales-create-button:focus-visible { outline-color: rgb(var(--color-on-shell)); }
+    .app-main:has(.sales-list) { width: 100%; padding-bottom: 0; }
+
+    .sales-body {
+        flex: 1 0 auto;
+        margin-inline: calc(-1 * var(--workspace-left)) calc(-1 * var(--workspace-right));
+        padding-inline: calc(var(--workspace-surface-padding) + var(--workspace-left))
+            calc(var(--workspace-surface-padding) + var(--workspace-right));
+        padding-bottom: calc(var(--app-bottom-space) + 3.75rem);
+        border-end-start-radius: 0;
+        border-end-end-radius: 0;
+    }
 }
 
 .sales-mode {
