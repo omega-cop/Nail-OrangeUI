@@ -22,7 +22,7 @@ import { TagIcon } from '@phosphor-icons/react/dist/csr/Tag';
 import { UsersThreeIcon } from '@phosphor-icons/react/dist/csr/UsersThree';
 import { UsersIcon, CloudArrowDownIcon, Cog6ToothIcon, SwatchIcon, ArrowRightOnRectangleIcon, CheckIcon } from './components/icons';
 import TodayBookings from './components/TodayBookings';
-import { usingCloudData, usingDataEmulator, usingStaging } from './lib/firebase';
+import { usingCloudData, usingDataEmulator, usingProduction, usingStaging } from './lib/firebase';
 import type { useCloudWorkspace, ActionResult } from './hooks/useCloudWorkspace';
 import { observedVersion } from './lib/data/observedVersion';
 import type { Revision } from './lib/data/firestoreRepositoryV2';
@@ -50,7 +50,7 @@ function LocalApp(props: AppProps) {
   return <AppView {...props} data={data} />;
 }
 
-const CloudApp = import.meta.env.DEV || import.meta.env.MODE === 'iphone-emulator' || import.meta.env.MODE === 'staging'
+const CloudApp = import.meta.env.DEV || import.meta.env.MODE === 'iphone-emulator' || import.meta.env.MODE === 'staging' || __NAIL_PROD_BUILD__
   ? React.lazy(() => import('./components/CloudApp'))
   : null;
 
@@ -544,7 +544,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
               onBackup={handleDownloadData} onTemplate={openBillTemplate} onRename={openShopNameEditor} />
           )}
           {usingDataEmulator && <span className="emulator-indicator ml-auto hidden lg:inline">Firebase Emulator</span>}
-          {(usingDataEmulator || (usingCloudData && !usingStaging)) && <span className="staging-indicator ml-auto lg:hidden">DEV</span>}
+          {(usingDataEmulator || (usingCloudData && !usingStaging && !usingProduction)) && <span className="staging-indicator ml-auto lg:hidden">DEV</span>}
           {usingStaging && <span className="staging-indicator ml-auto" title="Firebase DEV">DEV</span>}
           <div ref={settingsMenuRef} className="relative hidden lg:block">
             <button
@@ -644,7 +644,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 };
 
 export default function App(props: AppProps) {
-  if (!usingCloudData) return <LocalApp {...props} />;
+  if (!__NAIL_PROD_BUILD__ && !usingCloudData) return <LocalApp {...props} />;
   if (!CloudApp) throw new Error('Bản build thiếu workspace Firestore.');
   return <React.Suspense fallback={<ManicureLoading message="Đang tải dữ liệu…" />}>
     <CloudApp {...props} />

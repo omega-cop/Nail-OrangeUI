@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import App from '../App';
 import BrandLogo from './BrandLogo';
 import ManicureLoading from './ManicureLoading';
-import { usingCloudData, usingDataEmulator, usingStaging } from '../lib/firebase';
+import { usingCloudData, usingDataEmulator, usingProduction, usingStaging } from '../lib/firebase';
 import { SessionDraftContext } from '../hooks/useSessionDraft';
 import { useUpdateBlocker } from '../lib/pwaUpdate';
 import {
@@ -119,7 +119,7 @@ function SignInScreen({ busy, notice, run, clearNotice }: AuthActions) {
       <div className="mt-5 flex flex-wrap justify-between gap-3">
         {mode === 'login' ? (
           <>
-            {!usingStaging && (
+            {!usingStaging && !usingProduction && (
               <button className={textButton} disabled={busy} onClick={() => changeMode('register')}>Tạo tài khoản</button>
             )}
             <button className={textButton} disabled={busy} onClick={() => changeMode('reset')}>Quên mật khẩu?</button>
@@ -408,7 +408,7 @@ export default function AuthGate() {
 
   const actions: AuthActions = { busy, notice, run, clearNotice: () => setNotice(null) };
   if (session.status !== 'unavailable') {
-    workspaceUser.current = session.status === 'signed-in' && session.verified && session.stagingAllowed
+    workspaceUser.current = session.status === 'signed-in' && session.verified && session.workspaceAllowed
       ? session.user : null;
   }
   if (session.status === 'restoring') {
@@ -423,9 +423,9 @@ export default function AuthGate() {
     return <VerifyScreen user={session.user} unavailable={session.status === 'unavailable'}
       retry={usingCloudData && session.status === 'unavailable' ? retrySession : undefined} {...actions} />;
   }
-  if (!session.stagingAllowed) {
+  if (!session.workspaceAllowed) {
     return (
-      <AuthCard title="Chưa có quyền thử nghiệm">
+      <AuthCard title={usingProduction ? 'Chưa có quyền truy cập' : 'Chưa có quyền thử nghiệm'}>
         <p className="mb-4 text-sm text-text-main">
           Nhờ quản trị viên cấp quyền cho tài khoản này. Sau khi được cấp, chọn Kiểm tra lại quyền.
         </p>

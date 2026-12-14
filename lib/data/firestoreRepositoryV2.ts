@@ -5,7 +5,8 @@ import {
   type QueryDocumentSnapshot, type DocumentSnapshot, type Query, type QueryConstraint, type DocumentReference,
 } from 'firebase/firestore';
 import type { Bill, Booking, Customer, PredefinedService, PriceVariant, ServiceCategory, ServiceItem } from '../../types.ts';
-import { getDevFirestore } from '../firestore.ts';
+import { getDevFirestore, getProdFirestore } from '../firestore.ts';
+import { PROD_ACCESS_CLAIM, PROD_PROJECT_ID } from '../firebaseConfig.ts';
 import { businessDateBounds, parseInstant } from './businessDates.ts';
 import type { CustomerProfile } from './customerAcquisition.ts';
 import { encode, requireData, sameFields, validateDraftKeys, validateId, validateNewTotal } from './firestoreCodec.ts';
@@ -108,7 +109,13 @@ export async function openDevV2Repository(auth: Auth): Promise<FirestoreV2Reposi
   return openVerifiedRepository(getDevFirestore(auth.app), auth);
 }
 
-async function openVerifiedRepository(db: Firestore, auth: Auth): Promise<FirestoreV2Repository> {
+export async function openProdV2Repository(auth: Auth): Promise<FirestoreV2Repository> {
+  requireData(auth.app.options.projectId === PROD_PROJECT_ID && auth.emulatorConfig === null,
+    'Schema v2 trên Firebase Production yêu cầu tài khoản Production.');
+  return openVerifiedRepository(getProdFirestore(auth.app), auth, PROD_ACCESS_CLAIM);
+}
+
+async function openVerifiedRepository(db: Firestore, auth: Auth, requiredClaim?: string): Promise<FirestoreV2Repository> {
   await auth.authStateReady();
   const user = auth.currentUser;
   if (!user) throw new RepositoryError('unauthenticated', 'Cần đăng nhập.');
@@ -117,7 +124,8 @@ async function openVerifiedRepository(db: Firestore, auth: Auth): Promise<Firest
   if (!user.emailVerified || token.claims.email_verified !== true) {
     throw new RepositoryError('unverified-email', 'Cần xác minh email.');
   }
-  return new FirestoreV2Repository(db, auth, user);
+  requireData(!requiredClaim || token.claims[requiredClaim] === true, 'Tài khoản chưa được cấp quyền Production.');
+  return new FirestoreV2Repository(db, auth, user, requiredClaim);
 }
 
 export class FirestoreV2Repository {
@@ -133,7 +141,7 @@ export class FirestoreV2Repository {
   private readonly catalogCache = new Map<string, DocumentData[]>();
   private readonly metrics = { queries: 0, documents: 0, listenersStarted: 0, serverSnapshots: 0, snapshotDocuments: 0, changedDocuments: 0 };
 
-  constructor(db: Firestore, auth: Auth, user: User) {
+  constructor(db: Firestore, auth: Auth, user: User, requiredClaim?: string) {
     this.db = db;
     this.auth = auth;
     this.user = user;
@@ -142,7 +150,7 @@ export class FirestoreV2Repository {
       onIdTokenChanged(auth, next => {
         if (next !== user || !next.emailVerified) this.close();
         else void next.getIdTokenResult().then(result => {
-          if (result.claims.email_verified !== true) this.close();
+          if (result.claims.email_verified !== true || (requiredClaim && result.claims[requiredClaim] !== true)) this.close();
         }, () => { /* The Auth gate handles a temporary refresh failure for the same User. */ });
       }),
     ];

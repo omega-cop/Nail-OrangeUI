@@ -113,14 +113,13 @@ Người dùng xác nhận trong Console rằng `nail-thaole-dev` có project ID
 3. Đối chiếu Rules active với bản đã kiểm thử và chờ cả hai composite indexes đạt `READY` trước khi nghiệm thu các truy vấn lọc `customerId`, sắp `date`. Smoke test bằng Firebase Client SDK với tài khoản thử mới và dữ liệu giả. Giữ kết quả từng ca và đối chiếu document trên Console.
 4. Nếu cần rollback và đã được duyệt thực hiện, dùng cấu hình tạm chỉ chứa Rules deny-all, với `--project nail--dev --only firestore:rules --non-interactive`. Xác nhận bản Rules active đã trở về deny-all và client bị từ chối. Rollback Rules giữ dữ liệu và index đã tạo. [Rules khởi điểm deny-all](https://firebase.google.com/docs/firestore/quickstart#secure_your_data)
 
-## 4. Migration, khôi phục và sao lưu JSON
+## 4. Migration JSON một lần và sao lưu
 
-Chỉ triển khai sau khi Authentication và Firestore đã được nghiệm thu.
+PROD-02 chuẩn bị script nội bộ dùng Firebase Admin SDK cho một tài khoản Production đã xác minh. Người dùng xuất JSON từ app cũ và giữ bản gốc. Quy trình cấp quyền và phát hành nằm trong [PROD-02](PROD-02.md).
 
-- Trong Cài đặt sau đăng nhập, nhập trực tiếp JSON cũ chưa có `schemaVersion` và JSON mới của app. Hỗ trợ `bills`, `bookings`, `customers`, `services`, `categories`, `settings` mà người dùng không cần chỉnh file. Preview schema, số lượng, lỗi, xung đột và tài khoản đích trước khi xác nhận. Chỉ ghi theo UID đã xác nhận. Chờ quyết định khôi phục hoặc bỏ qua trước khi seed dữ liệu mẫu.
-- Giữ ID nghiệp vụ, ngày giờ, tên, ghi chú, dòng dịch vụ và giá, số lượng, giảm giá, tổng tiền, tham chiếu danh mục và nghiệp vụ khách hàng ảo từ lịch sử. Dùng `Bill.total` cho doanh thu. Giữ Local Storage và file nguồn. Chỉ đọc và nhập snapshot legacy sau lựa chọn và xác nhận của người dùng.
-- Merge theo UID và ID. Thêm bản ghi mới, bỏ qua bản ghi trùng, yêu cầu xử lý ID xung đột, giữ bản cloud khi chưa có xác nhận. Ghi dữ liệu và tiến độ theo lô để thử lại an toàn. Chỉ báo hoàn tất sau khi server xác nhận và tổng kết kết quả. Dừng nếu đổi UID trong lúc nhập.
-- Export đầy đủ sáu nhóm từ Firestore, vượt phạm vi phân trang hoặc lọc trên giao diện. JSON mới có `schemaVersion` và `exportedAt` ISO. Kiểm thử export rồi import vào tài khoản DEV trống khác để so khớp dữ liệu.
+- Script kiểm tra `bills`, `bookings`, `customers`, `services`, `categories`, `settings` và đối chiếu project, email Google đã xác minh và UID đích. Dry-run tổng hợp dữ liệu và xung đột. SHA-256 phê duyệt gắn với file và tài khoản đích.
+- Giữ ID, thời điểm nghiệp vụ, ngày sinh, giá, tổng tiền, ghi chú và liên kết sẵn có. Dùng `Bill.total` cho doanh thu. Ghi v2 theo lô chỉ tạo mới và lưu checkpoint cùng transaction. Chạy lại cùng file để tiếp tục hoặc xác nhận hoàn tất. Dừng khi bản đích thay đổi, có xung đột hoặc sai UID.
+- Đối chiếu sáu nhóm và doanh thu sau khi ghi. Giữ tính năng xuất JSON hiện có. Kiểm thử migration, export và đọc liên kết trực tiếp qua repository bằng tài khoản giả trên Emulator.
 
 ### Bộ dữ liệu nghiệm thu
 
@@ -136,14 +135,14 @@ Dùng dữ liệu giả hoặc bản sao đã ẩn thông tin cá nhân tương 
 | Bộ cài đặt | 1 |
 | Tổng tiền hóa đơn | 79.222.000 VND |
 
-Kiểm thử mất kết nối giữa chừng và tiếp tục, nhập lặp hoặc đồng thời, xung đột ID, JSON hỏng, và xác nhận hai thiết bị cùng UID thấy dữ liệu khớp. Kiểm tra tài khoản B trên cùng trình duyệt không thấy state hoặc cache của A.
+Kiểm thử tiếp tục từ checkpoint, chạy lại, xung đột, JSON hỏng và chuyển nhầm UID. Sau khi được duyệt chạy thật, đối chiếu theo số liệu của bản export đã chốt. Nghiệm thu hai thiết bị cùng UID và xác nhận tài khoản khác bị chặn.
 
 ## Sau giai đoạn Migration
 
 5. **Kiểm thử tổng thể trên DEV.** Nghiệm thu từ đăng nhập đến CRUD, đồng bộ hai thiết bị, khôi phục và xuất JSON. Kiểm tra Rules chéo UID, báo cáo doanh thu, PWA trên Chrome và Safari/iOS, cùng hành vi mất mạng và cập nhật service worker.
 6. **Redesign UI/UX theo từng đợt được duyệt.** Tiếp tục sau cổng nghiệm thu UI-02 đợt 1 bên dưới.
-7. **Chuẩn bị Firebase PROD sau khi được duyệt riêng.** Hoàn tất các mục Authentication đang mở trong checklist trước Production. Dùng dự án và biến môi trường riêng, xác minh Auth, Authorized Domains, Rules, indexes và phương án sao lưu, khôi phục. Kiểm tra cấu hình tương ứng trên Vercel trước khi phát hành.
-8. **Phát hành Production sau nghiệm thu và phê duyệt riêng.** Chốt kế hoạch rollout và rollback, hướng dẫn người dùng sao lưu trước khi chuyển đổi, rồi kiểm tra đăng nhập, đồng bộ và nhập JSON sau phát hành. Mỗi người dùng xác nhận riêng trước khi nhập dữ liệu legacy.
+7. **PROD-02.** Khởi tạo project cá nhân `nail--prod` trên Firebase, Firestore Singapore giữ deny-all, site Firebase Hosting và Auth riêng. Chuẩn bị chế độ build PROD, Rules v2 giới hạn tài khoản có claim `productionUser`, indexes và script migration.
+8. **Phát hành Production sau nghiệm thu và phê duyệt riêng.** Duyệt cách để tài khoản thật đăng nhập Google và tạo UID. Xác nhận dry-run và phê duyệt nhập dữ liệu khi Firestore còn đóng. Đối chiếu số lượng và doanh thu trước khi duyệt cấp claim, áp Rules/indexes và phát hành Hosting. Chốt rollback, nghiệm thu Authentication còn mở và iPhone PWA thật.
 
 ## Cổng nghiệm thu UI-02 và bàn giao
 

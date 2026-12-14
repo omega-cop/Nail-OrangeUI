@@ -5,11 +5,12 @@ import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
 import { readFileSync } from 'node:fs';
 import { isIPv4 } from 'node:net';
-import { randomBytes } from 'node:crypto';
-import { getDevFirebaseOptions, getStagingOrigin } from './lib/firebaseConfig.ts';
+import { createHash, randomBytes } from 'node:crypto';
+import { getDevFirebaseOptions, getProdFirebaseOptions, getStagingOrigin, PROD_BUILD_MODE } from './lib/firebaseConfig.ts';
 
 const iphonePort = 3443;
 const iphoneDevPort = 3002;
+const prodWebApiKeySha256 = 'c4c63664ea7f221b34b2999347040d261503fc6ea67b0d0554954b47a2eba519';
 
 const labPath = '/__nail_pwa_lab.json';
 const labEvents = new Set(['install-start', 'installed', 'install-redundant', 'activate-start', 'controller-seen', 'blocked-unresponsive', 'blocked-busy']);
@@ -89,9 +90,14 @@ export default defineConfig(({ mode, command, isPreview }) => {
       : 'dev';
     const workerFile = `pwa-update-${buildId}.js`;
     const staging = mode === 'staging';
+    const production = mode === PROD_BUILD_MODE;
     const stagingOrigin = staging ? getStagingOrigin(loadEnv(mode, root, 'NAIL_STAGING_').NAIL_STAGING_ORIGIN) : '';
-    if (staging && (command === 'serve' && !isPreview || loadEnv(mode, root, 'VITE_DATA_SOURCE').VITE_DATA_SOURCE?.trim())) {
-      throw new Error('Staging yêu cầu production build và VITE_DATA_SOURCE để trống.');
+    if ((staging || production) && (command === 'serve' && !isPreview || loadEnv(mode, root, 'VITE_DATA_SOURCE').VITE_DATA_SOURCE?.trim())) {
+      throw new Error('Staging và Production yêu cầu build và VITE_DATA_SOURCE để trống.');
+    }
+    const prodFirebaseOptions = production ? getProdFirebaseOptions(loadEnv(mode, root, 'NAIL_PROD_')) : null;
+    if (prodFirebaseOptions && createHash('sha256').update(prodFirebaseOptions.apiKey).digest('hex') !== prodWebApiKeySha256) {
+      throw new Error('NAIL_PROD_API_KEY does not match the approved Firebase Production Web App.');
     }
     const iconPrefix = staging ? stagingIconPrefix : pwaIconPrefix;
     const iphone = mode === 'iphone-emulator';
@@ -102,9 +108,8 @@ export default defineConfig(({ mode, command, isPreview }) => {
         !/^(127\.0\.0\.1$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(iphoneHost)) {
         throw new Error('iphone-emulator yêu cầu NAIL_IPHONE_HOST là IPv4 nội bộ.');
       }
-    } else {
-      getDevFirebaseOptions(loadEnv(mode, root, 'VITE_FIREBASE_'));
     }
+    const cloudFirebaseOptions = prodFirebaseOptions ?? (iphone ? null : getDevFirebaseOptions(loadEnv(mode, root, 'VITE_FIREBASE_')));
 
     const iphoneConnection = iphone && command === 'serve' ? {
       host: iphoneHost,
@@ -141,10 +146,12 @@ export default defineConfig(({ mode, command, isPreview }) => {
     return {
       define: {
         __IPHONE_EMULATOR_ORIGIN__: JSON.stringify(iphone ? `https://${iphoneHost}:${iphoneDev ? iphoneDevPort : iphonePort}` : ''),
+        __NAIL_PROD_BUILD__: JSON.stringify(production),
         __STAGING_ORIGIN__: JSON.stringify(stagingOrigin),
+        __CLOUD_FIREBASE_OPTIONS__: JSON.stringify(cloudFirebaseOptions),
         __PWA_BUILD_ID__: JSON.stringify(buildId),
       },
-      build: iphone ? { outDir: 'dist-iphone' } : undefined,
+      build: iphone ? { outDir: 'dist-iphone' } : production ? { outDir: 'dist-prod' } : undefined,
       preview,
       server: iphoneDev ? { ...iphoneConnection, port: iphoneDevPort } : {
         port: 3000,
