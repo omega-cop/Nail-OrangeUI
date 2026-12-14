@@ -71,11 +71,11 @@ function itemFields(item: ServiceItem, writing: boolean): ServiceItem {
 }
 
 type Sale = RepositoryRecords['bills'] | RepositoryRecords['bookings'];
-function saleFields(data: Sale, writing: boolean) {
+function saleFields(data: Sale, writing: boolean, maxRows: number = schemaLimits.saleItems) {
   const { customerName, customerId, items, total, discountType, discountValue, note } = data;
   label(customerName);
   if (customerId !== undefined) validateId(customerId, 'ID khách hàng');
-  boundedList(items, 1, schemaLimits.saleItems, 'Dòng dịch vụ');
+  boundedList(items, 1, maxRows, 'Dòng dịch vụ');
   const snapshot = items.map(item => itemFields(item, writing));
   if (writing) distinct(snapshot.map(item => item.id), 'Dòng dịch vụ');
   amount(total);
@@ -109,7 +109,7 @@ function variantFields(variant: PriceVariant, writing: boolean): PriceVariant {
   return { id: variant.id, name: variant.name, price: variant.price };
 }
 
-function serviceFields(data: RepositoryRecords['services'], writing: boolean) {
+function serviceFields(data: RepositoryRecords['services'], writing: boolean, maxRows: number = schemaLimits.serviceVariants) {
   const { name, price, priceType = writing ? 'fixed' : undefined,
     allowQuantity = writing ? false : undefined, categoryId, variants } = data;
   label(name);
@@ -122,7 +122,7 @@ function serviceFields(data: RepositoryRecords['services'], writing: boolean) {
   } else {
     requireData(priceType === 'variable' && price === 0 && variants !== undefined,
       'Dịch vụ theo biến thể yêu cầu các biến thể và giá cơ sở bằng 0.');
-    boundedList(variants, 1, schemaLimits.serviceVariants, 'Biến thể dịch vụ');
+    boundedList(variants, 1, maxRows, 'Biến thể dịch vụ');
   }
   const choices = variants?.map(variant => variantFields(variant, writing));
   if (writing && choices) distinct(choices.map(variant => variant.id), 'Biến thể dịch vụ');
@@ -168,16 +168,16 @@ type FirestoreFields = {
   settings: ReturnType<typeof settingsFields>;
 };
 
-export const encode: { [G in Group]: (data: RepositoryRecords[G], writing?: boolean) => FirestoreFields[G] } = {
-  bills(data, writing = true) {
+export const encode: { [G in Group]: (data: RepositoryRecords[G], writing?: boolean, maxRows?: number) => FirestoreFields[G] } = {
+  bills(data, writing = true, maxRows) {
     const { sourceBookingId } = data;
     if (sourceBookingId !== undefined) validateId(sourceBookingId, 'ID lịch nguồn');
-    return { ...saleFields(data, writing), date: Timestamp.fromDate(parseInstant(data.date)),
+    return { ...saleFields(data, writing, maxRows), date: Timestamp.fromDate(parseInstant(data.date)),
       ...(sourceBookingId === undefined ? {} : { sourceBookingId }) };
   },
-  bookings: (data, writing = true) => ({ ...saleFields(data, writing), date: Timestamp.fromDate(parseInstant(data.date)) }),
+  bookings: (data, writing = true, maxRows) => ({ ...saleFields(data, writing, maxRows), date: Timestamp.fromDate(parseInstant(data.date)) }),
   customers: (data, writing = true) => customerFields(data, writing),
-  services: (data, writing = true) => serviceFields(data, writing),
+  services: (data, writing = true, maxRows) => serviceFields(data, writing, maxRows),
   categories: categoryFields,
   settings: settingsFields,
 };

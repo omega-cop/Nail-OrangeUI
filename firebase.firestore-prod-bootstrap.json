@@ -1,0 +1,7 @@
+{
+  "firestore": {
+    "database": "(default)",
+    "rules": "firestore.prod-deny-all.rules",
+    "predeploy": "node scripts/requireProdProject.ts"
+  }
+}

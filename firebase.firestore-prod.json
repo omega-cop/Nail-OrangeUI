@@ -1,0 +1,8 @@
+{
+  "firestore": {
+    "database": "(default)",
+    "rules": ".firebase/firestore.prod.rules",
+    "indexes": "firestore.prod.indexes.json",
+    "predeploy": "node scripts/requireProdProject.ts"
+  }
+}

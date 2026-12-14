@@ -1,8 +1,8 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getAuth } from 'firebase/auth';
-import { firebaseApp, iphoneEmulatorOrigin, usingDataEmulator } from '../lib/firebase';
+import { firebaseApp, iphoneEmulatorOrigin, usingDataEmulator, usingProduction } from '../lib/firebase';
 import { getSignedInFirestoreEmulator } from '../lib/firestore';
-import { openDevV2Repository, openV2Repository, type FirestoreV2Repository, type Revision, type WriteAttempt } from '../lib/data/firestoreRepositoryV2';
+import { openDevV2Repository, openProdV2Repository, openV2Repository, type FirestoreV2Repository, type Revision, type WriteAttempt } from '../lib/data/firestoreRepositoryV2';
 import { RepositoryError, type RepositoryErrorCode } from '../lib/data/repository';
 import { observedVersion, withObservedVersion } from '../lib/data/observedVersion';
 import { useRealtimeWorkspace } from './useRealtimeWorkspace';
@@ -130,9 +130,10 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
     setLoading(true);
     const generation = session.current;
     try {
-      const ready = repository.current?.isClosed === false ? repository.current : await (usingDataEmulator
-        ? openV2Repository(getSignedInFirestoreEmulator(firebaseApp, iphoneEmulatorOrigin), auth)
-        : openDevV2Repository(auth));
+      const openRepository = usingDataEmulator
+        ? () => openV2Repository(getSignedInFirestoreEmulator(firebaseApp, iphoneEmulatorOrigin), auth)
+        : usingProduction ? () => openProdV2Repository(auth) : () => openDevV2Repository(auth);
+      const ready = repository.current?.isClosed === false ? repository.current : await openRepository();
       if (generation !== session.current || auth.currentUser?.uid !== uid) { ready.close(); return; }
       repository.current = ready;
       setRealtimeRepository(ready);

@@ -5,6 +5,7 @@ import {
   memoryLocalCache,
   type Firestore,
 } from 'firebase/firestore';
+import { PROD_PROJECT_ID } from './firebaseConfig.ts';
 
 export const firestoreEmulator = {
   projectId: 'demo-nail-orangeui',
@@ -13,7 +14,7 @@ export const firestoreEmulator = {
 } as const;
 
 let emulatorDb: Firestore | undefined;
-const devInstances = new WeakMap<FirebaseApp, Firestore>();
+const cloudInstances = new WeakMap<FirebaseApp, Firestore>();
 const testInstances = new WeakMap<FirebaseApp, Firestore>();
 
 export function getSignedInFirestoreEmulator(app: FirebaseApp, httpsOrigin = ''): Firestore {
@@ -31,10 +32,19 @@ export function getSignedInFirestoreEmulator(app: FirebaseApp, httpsOrigin = '')
 
 export function getDevFirestore(app: FirebaseApp): Firestore {
   if (app.options.projectId !== 'nail--dev') throw new Error('Firestore yêu cầu Firebase DEV nail--dev.');
-  let db = devInstances.get(app);
+  return getCloudFirestore(app);
+}
+
+export function getProdFirestore(app: FirebaseApp): Firestore {
+  if (app.options.projectId !== PROD_PROJECT_ID) throw new Error('Firestore yêu cầu Firebase Production.');
+  return getCloudFirestore(app);
+}
+
+function getCloudFirestore(app: FirebaseApp): Firestore {
+  let db = cloudInstances.get(app);
   if (!db) {
     db = initializeFirestore(app, { localCache: memoryLocalCache() });
-    devInstances.set(app, db);
+    cloudInstances.set(app, db);
   }
   return db;
 }

@@ -22,7 +22,9 @@ import {
   type User,
 } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
-import { firebaseApp, iphoneEmulatorOrigin, usingCloudData, usingDataEmulator, usingStaging } from './firebase';
+import { firebaseApp, iphoneEmulatorOrigin, usingCloudData, usingDataEmulator, usingProduction, usingStaging } from './firebase';
+import { PROD_ACCESS_CLAIM } from './firebaseConfig';
+import { googleProvider } from './googleProvider';
 import { runPasswordLink, type PasswordLinkStage } from './passwordLink';
 
 const auth = initializeAuth(firebaseApp, {
@@ -39,7 +41,7 @@ export type Account = User;
 export type AuthSession =
   | { status: 'restoring' }
   | { status: 'signed-out' }
-  | { status: 'signed-in'; user: Account; verified: boolean; stagingAllowed: boolean }
+  | { status: 'signed-in'; user: Account; verified: boolean; workspaceAllowed: boolean }
   | { status: 'unavailable'; user: Account };
 
 export function watchAuthSession(publish: (session: AuthSession) => void, retry?: { current: () => Promise<void> }) {
@@ -74,7 +76,8 @@ export function watchAuthSession(publish: (session: AuthSession) => void, retry?
         status: 'signed-in',
         user,
         verified: user.emailVerified && token.claims.email_verified === true,
-        stagingAllowed: !usingStaging || token.claims.stagingTester === true,
+        workspaceAllowed: (!usingStaging || token.claims.stagingTester === true)
+          && (!usingProduction || token.claims[PROD_ACCESS_CLAIM] === true),
       });
     } catch (error) {
       if (current() && (!usingCloudData || expiration <= Date.now() || errorCode(error) !== 'auth/network-request-failed')) {
@@ -151,12 +154,6 @@ function requireVerifiedUser(user: Account) {
     throw new FirebaseError('auth/unverified-email', '');
   }
   return user.email;
-}
-
-function googleProvider() {
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
-  return provider;
 }
 
 function selectPersistence(remember: boolean) {
