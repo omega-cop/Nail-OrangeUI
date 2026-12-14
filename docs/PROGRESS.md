@@ -514,3 +514,48 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 - Kiểm thử: typecheck đạt, `tests/hooksAndCi.test.ts` 8/8 (thêm ca 4 installer và ca 5 pre-push), `tests/qualityGate.test.ts` đạt ở lượt trước, `git diff --check` sạch. Lượt handover đạt `npm test` 49/49 và build Vite 23 mục precache vào thư mục tạm. Lượt FIX không đổi đầu vào build ứng dụng nên không build lại.
 - Còn mở: **CI chưa chạy thật** cho workflow Staging đã sửa và `pr-verify.yml`. **Branch protection/Rulesets chưa áp dụng.** Chưa kích hoạt hook trên repo nào thật. Installer chưa bắt buộc `--trusted-dir` nằm ngoài repo đích. Chưa commit, push hoặc deploy, chờ duyệt commit.
 - Bổ sung trước checkpoint commit: installer bắt buộc `--trusted-dir` tồn tại và nằm ngoài worktree, git dir và common git dir, dùng lại kiểm tra canonical path, fail closed với symlink/junction. Thư mục ngoài repo vẫn cần quyền OS bảo vệ. `tests/hooksAndCi.test.ts` 8/8, typecheck đạt. Mục "Installer chưa bắt buộc `--trusted-dir`" ở trên đã được xử lý. Commit local được duyệt, push chưa được duyệt.
+
+## AI-GUARD-06 · Xác minh CI thật · 11/12/2026
+
+- **G06-1 PASS.** Push `f03945c` lên `develop` chạy workflow Firebase Hosting DEV [run 48731359931](https://github.com/omega-cop/Nail-OrangeUI/actions/runs/48731359931): typecheck, unit test, build Staging và deploy Hosting `nail--dev` đều thành công. `https://nail--dev.web.app/` trả HTTP 200, tiêu đề "Nail Spa DEV".
+- **G06-2 PASS.** Draft PR #1 từ nhánh tạm `ai-guard/ci-verify` vào `develop`. Lượt đầu thất bại ở bước build vì `lib/firebaseConfig.ts` bắt buộc cấu hình Firebase DEV. Bản sửa chỉ thêm env cho bước build trong `pr-verify.yml`: project ID, auth domain và bucket là định danh công khai của `nail--dev`, còn API key, sender ID và App ID là giá trị giả. Không dùng secret hay `vars.NAIL_DEV_FIREBASE_*`, không nới lỏng validation, không deploy. Lượt chạy lại [run 48735716801](https://github.com/omega-cop/Nail-OrangeUI/actions/runs/48735716801) đạt typecheck, test và build.
+- PR #1 được squash merge vào `develop` thành `a8588c3` (không dùng admin bypass). Workflow Staging sau merge [run 48736169229](https://github.com/omega-cop/Nail-OrangeUI/actions/runs/48736169229) đạt cả 4 bước và deploy `nail--dev`. Nhánh tạm đã được xóa ở local và remote.
+- **Vercel Ignored Build Step đã kiểm chứng.** Người dùng đặt `case "$VERCEL_GIT_COMMIT_REF" in develop|ai-guard/*) exit 0 ;; *) exit 1 ;; esac` cho project `nail-orange-ui`. Cả hai commit trên nhánh tạm và commit merge `a8588c3` đều báo "Canceled by Ignored Build Step", không có GitHub deployment phát sinh. Production không thay đổi.
+- **G06-3 PASS.** Repo public hỗ trợ Branch Protection/Rulesets ở gói Free. Ruleset đã được áp dụng sau phê duyệt theo mục 6.3 của [AI_GUARD](AI_GUARD.md). Chi tiết xác minh ở mục bên dưới.
+
+### G06-3 · Bảo vệ nhánh develop · 11/12/2026
+
+- **PASS qua GitHub REST API.** Sau khi người quản lý phê duyệt, đã tạo và đọc lại ruleset [Protect develop](https://github.com/omega-cop/Nail-OrangeUI/rules/29262521) ở trạng thái `Active`, chỉ áp dụng `refs/heads/develop`. Bắt buộc PR với 0 lượt phê duyệt, tắt yêu cầu CODEOWNERS, danh sách bypass trống, chặn force-push và xóa nhánh.
+- API xác nhận check `verify` của workflow `PR Verification` phải đến từ GitHub Actions (App ID `15368`), với chế độ strict yêu cầu nhánh PR cập nhật với `develop`. Đã đối chiếu cả cấu hình ruleset và các quy tắc áp dụng thực tế trên `develop`.
+- Quy trình phát triển qua feature branch → PR vào `develop` → CI → merge. Nếu `develop` tiến lên, cập nhật nhánh PR và chờ `verify` đạt trước khi merge. Người quản lý có thể tự merge PR khi CI đạt. Sau merge, workflow Staging chạy theo cấu hình hiện hành.
+
+## AI-GUARD-07 · Kilo Isolation · 11/12/2026
+
+- **Chờ phê duyệt thiết lập.** Windows 11 Pro hỗ trợ Windows Sandbox. Tính năng đang tắt, máy báo ảo hóa firmware chưa bật và phiên Codex hiện tại không có quyền quản trị. ACL repo chính đang kế thừa quyền sửa của `Authenticated Users`, nên chạy Kilo dưới một tài khoản Windows riêng mặc định vẫn chưa đủ.
+- Đã ghi [quy trình giao task và kiểm duyệt](AI_GUARD.md#9-ai-guard-07--kilo-isolation-trên-windows). Đã chuẩn bị `Nail-Kilo.wsb` và đầu vào mẫu từ `a8588c3` tại `%LOCALAPPDATA%\Nail-Kilo-G07`. Cấu hình chỉ ánh xạ `Input` ở chế độ đọc và `Output` để nhận kết quả. Manifest smoke và các script kiểm duyệt nằm trong `Trusted`, ngoài phần chia sẻ. Smoke test dự kiến chỉ cho sửa `index.css` và kiểm tra từ chối ghi `styles/theme.css`. Chưa chạy Sandbox, chưa thử quyền thực tế và chưa nghiệm thu G07.
+
+### Tạm dừng AI-GUARD để ưu tiên UI/UX · 11/12/2026
+
+- **AI-GUARD-01 đến 06 đã hoàn thành** theo kết quả hiện tại. Kế thừa kiểm thử cục bộ của 01–05 và kết quả PASS của G06-1, G06-2, G06-3.
+- **AI-GUARD-07 đã chuẩn bị và tạm dừng.** Windows Sandbox và ảo hóa firmware chưa bật, nên chưa kiểm thử quyền thực tế và chưa nghiệm thu. Giữ nguyên cấu hình, bộ mẫu và bộ kiểm duyệt đã chuẩn bị để tiếp tục sau.
+- **AI-GUARD-08 chưa triển khai.** Chưa sử dụng Kilo Code để chỉnh sửa repository chính.
+
+## UI-FEATURE-02 · Ngày lễ trên lịch doanh thu · 11/12/2026
+
+- Đã nghiệm thu bản localhost với SVG ngày lễ nhiều màu và thông qua phát hành Staging. [PR #2](https://github.com/omega-cop/Nail-OrangeUI/pull/2) chỉ gồm bốn file tính năng và kiểm thử. Commit `7ba7bc6` được push qua `ai-guard/ui-feature-02` để Vercel bỏ qua Preview. `verify` PASS và PR squash merge thành `f615d25` qua ruleset `develop`.
+- [Firebase Hosting DEV run 48742403992](https://github.com/omega-cop/Nail-OrangeUI/actions/runs/48742403992) deploy thành công. [Nail Spa DEV](https://nail--dev.web.app/) trả HTTP 200 và build ID `mxiphfl5-dc6dd5` khớp bản build CI. Vercel báo `Canceled by Ignored Build Step` cho cả commit PR và commit merge. Local `develop` đã fast-forward đến `f615d25`.
+
+## UI-FEATURE-03 · Header mobile, tài khoản và hiệu ứng theo mùa · 11/12/2026
+
+- Đã nghiệm thu header mobile, menu tài khoản, sáu avatar WebP, ảnh Google và ba cảnh theo lịch Việt Nam. Commit `3ca6e55` được push qua `ai-guard/ui-feature-03`. [PR #3](https://github.com/omega-cop/Nail-OrangeUI/pull/3) chỉ gồm 15 file tính năng và kiểm thử. [CI verify](https://github.com/omega-cop/Nail-OrangeUI/actions/runs/48758221872) PASS. PR squash merge thành `8c72c94` theo ruleset và local `develop` đã đồng bộ.
+- [Firebase Hosting DEV run 48758343401](https://github.com/omega-cop/Nail-OrangeUI/actions/runs/48758343401) deploy thành công. [Nail Spa DEV](https://nail--dev.web.app/) trả HTTP 200 và build ID `mxit6ia2-4b754f` khớp CI. Vercel báo `Canceled by Ignored Build Step` cho commit PR và commit merge. Fixture, dữ liệu giả và cơ chế ép mùa chỉ có ở localhost.
+
+## UI-FEATURE-04 · Luxury Manicure Loading · 11/12/2026
+
+- Đã nghiệm thu visual và tích hợp cho khôi phục phiên và tải workspace cloud. Giữ ba WebP 129 KiB và chu kỳ 12 giây. Commit `b4c69d0` được push qua `ai-guard/ui-feature-04`. [PR #4](https://github.com/omega-cop/Nail-OrangeUI/pull/4) chỉ gồm chín file tính năng. [CI verify](https://github.com/omega-cop/Nail-OrangeUI/actions/runs/48766128986) PASS. PR squash merge thành `0f72043` theo ruleset và local `develop` đã đồng bộ.
+- [Firebase Hosting DEV run 48766250906](https://github.com/omega-cop/Nail-OrangeUI/actions/runs/48766250906) deploy thành công. [Nail Spa DEV](https://nail--dev.web.app/) trả HTTP 200 và build ID `mxiuy5l2-e17dc8` khớp CI. Vercel bỏ qua build cho commit PR và commit merge. Fixture, tài khoản thử và dữ liệu giả giữ ở localhost.
+
+## UI-FEATURE-05 · App Icon và logo thương hiệu · 11/12/2026
+
+- Đã nghiệm thu logo và bộ icon, gồm dấu DEV trên icon cài đặt Staging. Commit `c494886` được push qua `ai-guard/ui-feature-05`. [PR #5](https://github.com/omega-cop/Nail-OrangeUI/pull/5) chỉ gồm file nhận diện. [CI verify](https://github.com/omega-cop/Nail-OrangeUI/actions/runs/48770834885) PASS. PR squash merge thành `f0aab10` theo ruleset và local `develop` đã đồng bộ.
+- [Firebase Hosting DEV run 48770954145](https://github.com/omega-cop/Nail-OrangeUI/actions/runs/48770954145) deploy thành công. [Nail Spa DEV](https://nail--dev.web.app/) trả HTTP 200 và build ID `mxiw0jf0-8b3d56` khớp CI. Đã xác minh manifest giữ nguyên nhận diện và sáu PNG được phục vụ khớp SHA-256 với asset đã duyệt, gồm Apple Touch Icon, favicon 16/32 và ba icon manifest có dấu DEV. Vercel bỏ qua build cho commit PR và commit merge. Chưa thử Add to Home Screen trên iPhone thật.
