@@ -201,7 +201,9 @@ Lệnh này đặt wrapper và `hook-config.json` trong `--hooks-dir` và trỏ 
 - Kích hoạt riêng trên `pull_request` vào `develop`, `main` (không trùng trigger `push` của `firebase-hosting-dev.yml`).
 - Chạy `npm ci --ignore-scripts`, `npm run typecheck`, `npm test`, `npm exec --no -- vite build`; **không deploy**, **không dùng secrets**, không dùng `pull_request_target`.
 
-### 6.3. Đề xuất cấu hình GitHub Branch Protection / Rulesets (chưa tự áp dụng từ xa)
+### 6.3. GitHub Branch Protection / Rulesets
+
+G06-3 đã PASS. Ruleset `Protect develop` đang hoạt động trên `develop`, yêu cầu PR và check `verify`, chặn force-push và xóa nhánh. Bảng dưới đây ghi các khuyến nghị cấu hình ban đầu.
 
 | Tính năng bảo vệ | Gói GitHub áp dụng | Khuyến nghị áp dụng cho `develop` & `main` |
 | --- | --- | --- |
