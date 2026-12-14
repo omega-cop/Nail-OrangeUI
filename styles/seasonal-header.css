@@ -14,6 +14,14 @@
         position: relative;
         z-index: 1;
     }
+
+    .app-toolbar:has(.seasonal-header[data-season="christmas"]) > button {
+        max-inline-size: calc(100% - 71px);
+    }
+
+    .app-toolbar:has(.seasonal-header[data-season="christmas"]):has(.staging-indicator) > button {
+        max-inline-size: calc(100% - 115px);
+    }
 }
 
 .seasonal-header[data-season="christmas"] {
@@ -35,7 +43,7 @@
 }
 
 .app-toolbar:has(.staging-indicator) .seasonal-snowman {
-    right: 35px;
+    right: 45px;
 }
 
 .seasonal-snowbank {

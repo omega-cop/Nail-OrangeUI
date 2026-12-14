@@ -74,8 +74,8 @@
     --glass-card-blur: 12px;
     --glass-highlight: rgb(var(--color-paper) / 0.7);
     --glass-shadow: var(--shadow-card);
-    --nav-glass-opacity: .58;
-    --nav-glass-filter: blur(18px) saturate(110%);
+    --nav-glass-opacity: .20;
+    --nav-glass-filter: blur(32px) saturate(160%) grayscale(.7) contrast(.4) brightness(1.26);
     --motion-fast: 150ms;
     --motion-normal: 200ms;
     --motion-slow: 300ms;
