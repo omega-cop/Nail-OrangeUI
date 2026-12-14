@@ -575,3 +575,8 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 - Đã chỉnh cả hai tab để mặt kem kéo dài dưới CTA đỏ và Liquid Glass navbar, với khoảng cuộn cuối tính cả safe area. Typecheck và Playwright đạt ở 320, 390, 430 px và desktop. Đã duyệt phát hành DEV qua CI, chờ nghiệm thu trực tiếp trên thiết bị thật.
 - UI-03-FIX-02 khôi phục chiều rộng header, dành chỗ cho người tuyết và badge DEV, đồng thời tăng blur navbar lên 32 px với nền trắng 20%. Playwright Chromium và WebKit đạt kiểm tra layout ở 320, 375, 390, 430 và 1440 px. Chromium làm mờ chữ phía sau navbar. WebKit trên Windows báo filter trong CSS nhưng không dựng blur trong ảnh chụp, kể cả mẫu CSS độc lập. Chờ kiểm chứng độ mờ trên Safari/iOS PWA thật.
 - UI-03-FIX-03 đồng bộ container kem mobile của Hóa đơn, Lịch hẹn và cả hai tab Quản lý dịch vụ. Playwright xác nhận lề trong 16 px, không tràn ngang, cùng bo góc và nền kéo tới đáy ở 320, 390 và 430 px. Đã kiểm tra header/navbar và mốc desktop 1440 px. Typecheck đạt.
+
+## UI-FEATURE-07 · Tự ẩn navbar mobile khi cuộn · 14/12/2026
+
+- Navbar ẩn sau 24 px cuộn xuống, hiện sau 12 px cuộn lên, khi về đầu hoặc khi chuyển tab. Theo dõi cả trang và vùng cuộn lồng, giới hạn vị trí tại hai đầu và tắt tương tác khi ẩn. Không đưa trạng thái cuộn vào React.
+- Typecheck và Playwright Chromium/WebKit đạt ở 320, 390, 430 px, gồm cuộn nhỏ, nhanh, đổi hướng, đầu/cuối, đổi tab, cuộn lồng, overscroll mô phỏng, reduced motion và desktop. Safe area 34 px đã thử trên Chromium. Chờ nghiệm thu iOS PWA trên thiết bị thật.
