@@ -566,3 +566,8 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 - Đã duyệt thay đổi Rules v2 cho Firebase DEV. Tổng quan và Lịch hẹn dùng chung form, giữ `customerId` và ID hóa đơn theo lịch nguồn. Transaction xác minh revision, niêm phong snapshot hóa đơn và xóa lịch trong cùng lượt lưu. Luồng chuyển nguyên trạng của bản đang chạy vẫn tương thích.
 - Emulator PASS 44/44 qua Rules v1, v2, manifest, repository và cổng tester DEV. [PR #7](https://github.com/omega-cop/Nail-OrangeUI/pull/7) qua `verify` và squash merge thành `1ecc01f`. Rules ghép trên Firestore DEV `(default)` được đọc lại và khớp bản đã kiểm thử, ruleset `27c067c3-04b7-4b7d-91cf-7dac6f19e78e`.
 - [Hosting DEV](https://github.com/omega-cop/Nail-OrangeUI/actions/runs/49244267607) phát hành build `mxn0f93i-413d7d`, khớp `sw.js` trên site. Smoke test Chrome 390 px với tester tạm đạt hủy form, thêm/xóa dịch vụ, chỉnh số lượng, đúng tổng tiền và liên kết khách, một hóa đơn, lịch nguồn bị xóa và box tự ẩn. Đã dọn dữ liệu và tài khoản thử.
+
+## UI-03 · Danh sách Hóa đơn và Lịch hẹn · 14/12/2026
+
+- Đã chỉnh bố cục mobile, dùng chung thanh lọc và mặt danh sách theo ngày. Số lượng chỉ hiện khi có đủ dữ liệu để đếm. Lịch hẹn giữ cách tính tiến độ, mở rộng để đọc dịch vụ và ghi chú, và dùng lại luồng chuyển hóa đơn UI-FEATURE-06.
+- Typecheck, build và Playwright với dữ liệu giả đạt ở 320–430, 768, 1024 và 1440 px. Đã kiểm tra tìm kiếm, ngày, phân trang, danh sách rỗng, chi tiết, menu xóa/hủy, chuyển hóa đơn/hủy và vùng cuộn cuối. Hai ảnh 390 px nằm trong `output/playwright/`. Chờ nghiệm thu giao diện trước merge hoặc deploy.
