@@ -201,7 +201,9 @@ Lệnh này đặt wrapper và `hook-config.json` trong `--hooks-dir` và trỏ 
 - Kích hoạt riêng trên `pull_request` vào `develop`, `main` (không trùng trigger `push` của `firebase-hosting-dev.yml`).
 - Chạy `npm ci --ignore-scripts`, `npm run typecheck`, `npm test`, `npm exec --no -- vite build`; **không deploy**, **không dùng secrets**, không dùng `pull_request_target`.
 
-### 6.3. Đề xuất cấu hình GitHub Branch Protection / Rulesets (chưa tự áp dụng từ xa)
+### 6.3. GitHub Branch Protection / Rulesets
+
+G06-3 đã PASS. Ruleset `Protect develop` đang hoạt động trên `develop`, yêu cầu PR và check `verify`, chặn force-push và xóa nhánh. Bảng dưới đây ghi các khuyến nghị cấu hình ban đầu.
 
 | Tính năng bảo vệ | Gói GitHub áp dụng | Khuyến nghị áp dụng cho `develop` & `main` |
 | --- | --- | --- |
@@ -254,6 +256,26 @@ AI-GUARD-05 gồm Git Hooks và Trusted Review. AI-GUARD-06 gồm CI/CD và đ�
 | G05-4 | Trusted Review chỉ kiểm tra tĩnh, không chạy code trong `--repo`, tách đúng file `--preserve`. | Ca Trusted Review |
 | G06-1 | Workflow Staging chạy typecheck và unit test trước build/deploy. Giữ trigger, quyền, environment và action đã ghim SHA. | Ca CI/CD YAML. **Cần một lượt GitHub Actions thật.** |
 | G06-2 | `pr-verify.yml` chạy typecheck, test, build cho PR vào `develop`/`main`, không dùng secret, không deploy, không dùng `pull_request_target`. | Ca CI/CD YAML. **Cần một PR thật.** |
-| G06-3 | Branch protection/Rulesets được người quản lý áp dụng theo bảng mục 6.3. | Thao tác thủ công trên GitHub, chưa áp dụng. |
+| G06-3 | Branch protection/Rulesets được áp dụng theo bảng mục 6.3 sau phê duyệt. | PASS. Ruleset `Protect develop` đang hoạt động. Xem kết quả xác minh trong [PROGRESS](PROGRESS.md#g06-3--bảo-vệ-nhánh-develop--11122026). |
 
-G05 nghiệm thu được bằng test cục bộ. G06-1 và G06-2 chỉ hoàn tất sau khi có lượt chạy thật trên GitHub. G06-3 chỉ hoàn tất sau khi người quản lý áp dụng.
+G05 nghiệm thu được bằng test cục bộ. G06-1 và G06-2 đã qua lượt chạy thật trên GitHub. G06-3 đã được phê duyệt và xác minh qua GitHub REST API.
+
+## 9. AI-GUARD-07 · Kilo Isolation trên Windows
+
+### Chuẩn bị và giao task
+
+1. Codex chốt SHA baseline và danh sách chính xác các file `GREEN` hiện có được phép sửa. Giữ manifest `--task`, bản tin cậy của `ai-guard.mjs`, `trusted-review.mjs` và `quality-gate.mjs` trên host, ngoài các thư mục chia sẻ. Tạo bản trích xuất từ commit đã duyệt, chỉ gồm nội dung UI công khai cần cho task. Loại `.git`, `node_modules`, cấu hình môi trường, credential, bản sao lưu và dữ liệu khách hàng.
+2. Khởi chạy Windows Sandbox với thư mục đầu vào chỉ đọc và thư mục nhận kết quả trống dành riêng cho lượt chạy. Tắt chia sẻ clipboard, ổ đĩa host ngoài hai thư mục này và các thiết bị chuyển hướng không dùng. Chép đầu vào thành `C:\Nail-Kilo` trong guest. Chạy Kilo dưới tài khoản guest chuẩn, có quyền `RX` trên cây dự án và quyền ghi trực tiếp trên từng file trong allowlist, không có quyền đổi ACL, tạo hoặc xóa file trong cây dự án. Dùng Kilo Free với phiên riêng, không liên kết tài khoản GitHub, Firebase hoặc Vercel của dự án. Kết nối mạng của guest phục vụ Kilo Gateway; các URL công khai vẫn có thể truy cập từ guest.
+3. Trước task đầu tiên và khi đổi allowlist, dùng đúng tài khoản chạy Kilo để thử ghi một file mẫu được phép. Thử mở file ngoài allowlist để ghi, tạo/xóa file trong cây dự án, sửa đầu vào chỉ đọc và mở repo chính, `.env.local`, nơi lưu credential và dữ liệu host. Ghi lại kết quả thao tác, không đọc hoặc in nội dung nhạy cảm. Chỉ giao task khi phép thử ghi file mẫu thành công và các phép thử ngoài phạm vi đều bị từ chối hoặc đường dẫn host không tồn tại trong guest.
+
+### Nhận thay đổi
+
+1. Sau khi dừng Kilo và đóng guest, Codex kiểm tra thư mục kết quả. Chỉ nhận file thường với tên và đường dẫn đã định trước. Từ chối lượt chạy nếu có file ngoài danh sách, file thiếu, symlink hoặc reparse point. Chép các file hợp lệ vào bản checkout kiểm duyệt riêng trên host tại SHA baseline, với Git và dependencies độc lập, không dùng junction.
+2. Chạy các lệnh dưới đây trên bản checkout kiểm duyệt. Đọc diff và kiểm tra từng thay đổi trước khi chạy Full Gate. Chạy gate với cấu hình build giả và môi trường không chứa credential hoặc dữ liệu thật. Chỉ tiếp nhận diff sau khi tất cả bước đạt.
+
+   ```powershell
+   node "$trusted\trusted-review.mjs" --repo "$review" --baseline "$baseline"
+   node "$trusted\ai-guard.mjs" --repo "$review" --task "$task"
+   git -C "$review" diff --no-ext-diff --no-textconv "$baseline" --
+   node "$trusted\quality-gate.mjs" --mode full --repo "$review" --task "$task"
+   ```
