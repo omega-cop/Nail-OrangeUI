@@ -145,6 +145,119 @@ test('DB-07 reuses the conversion attempt after a lost response and never conver
   assert.equal((await repo.readOne('bookings', 'retry-conversion'))?.data.total, sale(3).total);
 });
 
+test('edited booking conversion preserves the link, retries its own receipt and rejects a competing editor', async () => {
+  const { repo, email, path } = await fixture();
+  await repo.saveCustomer('linked', { name: 'Khách thử' }, null, op());
+  const original = { ...sale(2), customerId: 'linked', note: 'Ghi chú lịch' };
+  await repo.saveSale('bookings', 'edited', original, null, op());
+  const booking = (await repo.readOne('bookings', 'edited'))!;
+  const edited = { ...original, note: 'Ghi chú hóa đơn',
+    items: [{ ...original.items[1], quantity: 2, price: 40000 },
+      { id: 'new-line', serviceId: 'other', name: 'Dịch vụ mới', quantity: 1, price: 20000 }],
+    total: 52500 };
+  await assert.rejects(repo.convertBooking('edited', booking.version, op(), {}, { ...edited, total: -1 }),
+    { code: 'invalid-data' });
+  await assert.rejects(repo.convertBooking('edited', booking.version, op(), {}, { ...edited, customerId: undefined }),
+    { code: 'invalid-data' });
+  assert.deepEqual(await repo.detail('bookings', booking), { ...original, ...booking.data, items: original.items });
+  assert.equal(await repo.readOne('bills', 'booking_edited'), null);
+  await repo.saveSale('bookings', 'edited', { ...original, note: 'Lịch đã đổi' }, booking.version, op());
+  await assert.rejects(repo.convertBooking('edited', booking.version, op(), {}, edited), { code: 'conflict' });
+  const fresh = (await repo.readOne('bookings', 'edited'))!;
+
+  const device = client();
+  clients.push(device);
+  await signInWithEmailAndPassword(device.auth, email, password);
+  const other = await openV2Repository(device.db, device.auth);
+  repositories.push(other);
+  const attempt = {};
+  const ticket = op();
+  const otherAttempt = {};
+  const otherTicket = op();
+  const alternative = { ...edited, note: 'Lưu từ thiết bị khác' };
+  const results = await Promise.allSettled([
+    repo.convertBooking('edited', fresh.version, ticket, attempt, edited),
+    other.convertBooking('edited', fresh.version, otherTicket, otherAttempt, alternative),
+  ]);
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  const rejected = results.find(result => result.status === 'rejected');
+  assert.equal(rejected?.reason.code, 'conflict');
+  const firstWon = results[0].status === 'fulfilled';
+  const winner = firstWon ? edited : alternative;
+  const bill = (await repo.readOne('bills', 'booking_edited'))!;
+  assert.equal(bill.version.revision, 1);
+  assert.equal((await getDocFromServer(path('bills', 'booking_edited'))).get('sourceBookingId'), 'edited');
+  assert.equal(bill.data.customerId, 'linked');
+  assert.deepEqual((await repo.detail('bills', bill)).items, winner.items);
+  assert.equal(bill.data.note, winner.note);
+  assert.equal(bill.data.total, winner.total);
+  assert.equal(await repo.readOne('bookings', 'edited'), null);
+  assert.equal((await repo.workspace()).bills.length, 1);
+  assert.equal(await repo.convertBooking('edited', fresh.version,
+    firstWon ? ticket : otherTicket, firstWon ? attempt : otherAttempt, winner), 'booking_edited');
+});
+
+test('conversion Rules reject standalone bills, incomplete deletes and non-owners', async () => {
+  const { repo, uid, db, path } = await fixture();
+  await repo.saveSale('bookings', 'atomic', sale(1), null, op());
+  const { bookingCreatedAt, ...booking } = (await getDocFromServer(path('bookings', 'atomic'))).data()!;
+  const marker = (await getDocFromServer(path('internal', 'dataRevision'))).get('revision');
+  const ticket = op();
+  const converted = { ...booking, date: serverTimestamp(), sourceBookingId: 'atomic',
+    createOperationId: ticket, lastOperationId: ticket, revision: 1,
+    createdAtServer: serverTimestamp(), updatedAt: serverTimestamp() };
+  const batch = writeBatch(db);
+  batch.set(path('internal', 'dataRevision'), { revision: marker + 1, updatedAt: serverTimestamp() });
+  batch.set(path('bills', 'booking_atomic'), converted);
+  await assert.rejects(batch.commit(), { code: 'permission-denied' });
+  const incomplete = writeBatch(db);
+  incomplete.delete(path('bookings', 'atomic'));
+  await assert.rejects(incomplete.commit(), { code: 'permission-denied' });
+
+  const snapshot = path('versions', ticket);
+  await setDoc(snapshot, { group: 'bills', target: 'booking_atomic', expected: 1, count: 0, last: '', subtotal: 0,
+    state: 'open', updatedAt: serverTimestamp(), base: '', mode: '', subject: '' });
+  const { id: key, ...row } = items(1)[0];
+  const stage = (quantity: number) => {
+    const batch = writeBatch(db);
+    batch.set(path('entries', ticket + ':' + key), { ...row, quantity, key, position: 0, version: ticket });
+    batch.update(snapshot, { count: 1, last: key, subtotal: row.price, updatedAt: serverTimestamp() });
+    return batch.commit();
+  };
+  await assert.rejects(stage(0), { code: 'permission-denied' });
+  await stage(2);
+  for (const invalid of [
+    { total: sale(1).total + 1 },
+    { customerId: 'unlinked' },
+    { customerName: 12 },
+    { revision: 2 },
+    { sourceBookingId: 'missing' },
+  ]) {
+    const invalidConversion = writeBatch(db);
+    invalidConversion.set(path('internal', 'dataRevision'), { revision: marker + 1, updatedAt: serverTimestamp() });
+    invalidConversion.set(path('bills', 'booking_atomic'), { ...converted, versionId: ticket, ...invalid });
+    invalidConversion.update(snapshot, { state: 'sealed', updatedAt: serverTimestamp() });
+    invalidConversion.delete(path('bookings', 'atomic'));
+    await assert.rejects(invalidConversion.commit(), { code: 'permission-denied' });
+  }
+
+  const outsider = await fixture();
+  const unverified = client();
+  clients.push(unverified);
+  await createUserWithEmailAndPassword(unverified.auth, op() + '@example.com', password);
+  for (const [connection, owner] of [[outsider, uid], [unverified, unverified.auth.currentUser!.uid]] as const) {
+    const ref = (group: string, key: string) => doc(connection.db, 'users', owner, 'schemaV2', 'main', group, key);
+    const denied = writeBatch(connection.db);
+    denied.set(ref('internal', 'dataRevision'), { revision: marker + 1, updatedAt: serverTimestamp() });
+    denied.set(ref('bills', 'booking_atomic'), converted);
+    denied.delete(ref('bookings', 'atomic'));
+    await assert.rejects(denied.commit(), { code: 'permission-denied' });
+  }
+  assert.ok(await repo.readOne('bookings', 'atomic'));
+  assert.equal(await repo.readOne('bills', 'booking_atomic'), null);
+  assert.equal((await getDocFromServer(snapshot)).get('state'), 'open');
+});
+
 test('DB-07 stops a read, write and export in flight when Auth switches to another UID', async () => {
   const a = await fixture();
   const b = await fixture();

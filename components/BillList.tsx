@@ -226,9 +226,11 @@ const BillList: React.FC<BillListProps> = ({
   }
 
   const handleTabSwitch = (tab: 'bills' | 'bookings') => {
+    if (tab === activeTab) return;
     setOpenSaleActions(null);
-      setActiveTab(tab);
-      if (onTabChange) onTabChange(tab);
+    handleClearDate();
+    setActiveTab(tab);
+    onTabChange?.(tab);
   };
 
   // --- Filter and Sort Bills ---
@@ -244,9 +246,10 @@ const BillList: React.FC<BillListProps> = ({
   const filteredBookings = useMemo(() => {
       return bookings.filter(booking => {
           const matchName = booking.customerName.toLowerCase().includes(searchTerm.toLowerCase());
-          return matchName;
+          const matchDate = !filterDate || businessDate(booking.date) === filterDate;
+          return matchName && matchDate;
       }).sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()); // Sort ascending for bookings
-  }, [bookings, searchTerm]);
+  }, [bookings, searchTerm, filterDate]);
 
   // --- Data for display (Pagination) ---
   const currentList = activeTab === 'bills' ? filteredBills : filteredBookings;
@@ -372,7 +375,6 @@ const BillList: React.FC<BillListProps> = ({
               className="min-h-11 w-full field-edge rounded-lg bg-surface pl-10 pr-3 text-base placeholder:text-muted-strong" />
           </span>
         </label>
-        {activeTab === 'bills' && (
           <div className="w-[8.25rem] sm:w-44">
             <label htmlFor="invoice-date-filter" className="mb-1 block text-xs font-semibold text-muted-strong">Ngày hóa đơn</label>
             <div className="relative flex min-h-11 items-center justify-between gap-1 rounded-lg bg-surface px-2.5 text-sm field-edge focus-within:outline focus-within:outline-2 focus-within:outline-focus">
@@ -383,8 +385,7 @@ const BillList: React.FC<BillListProps> = ({
                 className="absolute inset-0 w-full cursor-pointer opacity-0" />
             </div>
           </div>
-        )}
-        {activeTab === 'bills' && filterDate && (
+        {filterDate && (
           <button type="button" onClick={handleClearDate}
             className="min-h-11 flex items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-primary hover:bg-selected">
             <XMarkIcon className="h-4 w-4" aria-hidden="true" /> Bỏ lọc ngày
@@ -449,6 +450,12 @@ const BillList: React.FC<BillListProps> = ({
                           }} className="min-h-11 flex items-center gap-2 rounded-lg px-3 text-sm font-semibold hover:bg-surface">
                             <PencilIcon className="h-4 w-4" aria-hidden="true" /> Sửa {saleLabel}
                           </button>
+                          {isBookingTab && onConvertToBill && (
+                            <button type="button" className="min-h-11 rounded-lg px-3 text-sm font-semibold text-primary hover:bg-selected"
+                              onClick={() => { setOpenSaleActions(null); onConvertToBill(row); }}>
+                              Chuyển sang hóa đơn
+                            </button>
+                          )}
                           <button type="button" onClick={event => {
                             setOpenSaleActions(null);
                             handleDeleteClick(event, row, isBookingTab ? 'booking' : 'bill');

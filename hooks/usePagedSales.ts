@@ -8,7 +8,7 @@ const noRows: SaleHeader[] = [];
 
 export function usePagedSales(repo: FirestoreV2Repository | null, group: SaleGroup, day: string,
   term: string, pageSize: number, refresh: number, onError?: (reason: unknown) => void) {
-  const scope = useMemo<SalesScope>(() => ({ group, ...(group === 'bills' && day ? { dates: { from: day, through: day } } : {}) }),
+  const scope = useMemo<SalesScope>(() => ({ group, ...(day ? { dates: { from: day, through: day } } : {}) }),
     [group, day]);
   const search = term.toLowerCase();
   const [debounced, setDebounced] = useState('');

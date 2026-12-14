@@ -559,3 +559,9 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 
 - Đã nghiệm thu logo và bộ icon, gồm dấu DEV trên icon cài đặt Staging. Commit `c494886` được push qua `ai-guard/ui-feature-05`. [PR #5](https://github.com/omega-cop/Nail-OrangeUI/pull/5) chỉ gồm file nhận diện. [CI verify](https://github.com/omega-cop/Nail-OrangeUI/actions/runs/48770834885) PASS. PR squash merge thành `f0aab10` theo ruleset và local `develop` đã đồng bộ.
 - [Firebase Hosting DEV run 48770954145](https://github.com/omega-cop/Nail-OrangeUI/actions/runs/48770954145) deploy thành công. [Nail Spa DEV](https://nail--dev.web.app/) trả HTTP 200 và build ID `mxiw0jf0-8b3d56` khớp CI. Đã xác minh manifest giữ nguyên nhận diện và sáu PNG được phục vụ khớp SHA-256 với asset đã duyệt, gồm Apple Touch Icon, favicon 16/32 và ba icon manifest có dấu DEV. Vercel bỏ qua build cho commit PR và commit merge. Chưa thử Add to Home Screen trên iPhone thật.
+
+## UI-FEATURE-06 · Lịch hẹn hôm nay · 14/12/2026
+
+- Đã bỏ popup nhắc hẹn, thêm box cuối Tổng quan và lọc lịch theo ngày Việt Nam. Playwright với dữ liệu giả đạt 0/1/3/4 lịch, loại lịch ngày trước, chuyển ngày, xem tất cả, hủy và lưu từ form hiện có trên luồng local. Đã kiểm tra vùng cuối trang ở 320, 375, 390, 430 và 1440 px. Typecheck và build Staging cục bộ đạt.
+- Đã duyệt thay đổi Rules v2 cho Firebase DEV. Tổng quan và Lịch hẹn dùng chung form, giữ `customerId` và ID hóa đơn theo lịch nguồn. Transaction xác minh revision, niêm phong snapshot hóa đơn và xóa lịch trong cùng lượt lưu. Luồng chuyển nguyên trạng của bản đang chạy vẫn tương thích.
+- Emulator PASS 44/44 qua Rules v1, v2, manifest, repository và cổng tester DEV. Đã đối chiếu Rules DEV đang active với base `366ddf9`. Phát hành theo thứ tự CI bắt buộc PASS, áp dụng Rules ghép cho `nail--dev`, squash merge để Hosting DEV tự deploy, rồi kiểm tra build và dữ liệu tester.
