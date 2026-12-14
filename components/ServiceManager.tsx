@@ -245,7 +245,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
   }, [services, filterCategory, localCategories]);
 
   return (
-    <div className="pb-10">
+    <div className="md:pb-10">
       {/* Header & Tabs */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
         <div>
