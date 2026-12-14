@@ -62,7 +62,7 @@ export default function TodayBookings({ bookings, previews, onConvert, onViewAll
                 <span className="font-bold tabular-nums text-primary">{formatCurrency(booking.total)}</span>
                 {onConvert && (
                   <button type="button" onClick={() => onConvert(booking)}
-                    className="min-h-11 rounded-xl bg-selected px-3 text-sm font-semibold text-primary hover:bg-secondary-hover">
+                    className="ui-button ui-button--secondary">
                     Chuyển sang hóa đơn
                   </button>
                 )}
@@ -73,7 +73,7 @@ export default function TodayBookings({ bookings, previews, onConvert, onViewAll
       </ul>
       {today.length > 3 && (
         <button type="button" onClick={() => onViewAll(day)}
-          className="min-h-11 rounded-xl px-3 text-sm font-semibold text-primary hover:bg-selected">
+          className="ui-button ui-button--ghost">
           Xem tất cả
         </button>
       )}

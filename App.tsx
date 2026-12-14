@@ -470,13 +470,13 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
                 <button 
                   type="button" 
                   onClick={() => setIsEditingShopName(false)}
-                  className="px-5 py-2.5 text-sm font-semibold text-text-main bg-secondary rounded-2xl hover:bg-secondary-hover active:bg-secondary-pressed transition-colors"
+                  className="ui-button ui-button--secondary"
                 >
                   Hủy
                 </button>
                 <button 
                   type="submit" 
-                  className="px-5 py-2.5 text-sm font-semibold text-on-primary bg-primary rounded-2xl hover:bg-primary-hover active:bg-primary-pressed shadow-lg shadow-primary/30 transition-all"
+                  className="ui-button ui-button--primary"
                 >
                   Lưu
                 </button>
@@ -510,7 +510,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
              <div className="mt-6 text-right">
                 <button 
                   onClick={() => setIsThemeModalOpen(false)}
-                  className="px-5 py-2.5 text-sm font-semibold text-text-main bg-secondary rounded-2xl hover:bg-secondary-hover active:bg-secondary-pressed transition-colors"
+                  className="ui-button ui-button--secondary"
                 >
                   Đóng
                 </button>
@@ -565,7 +565,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
                   </div>
                   <button
                     onClick={handleDownloadData}
-                    className="w-full text-left flex items-center gap-3 px-3 py-2.5 text-sm text-text-main rounded-2xl hover:bg-background transition-colors"
+                    className="w-full text-left ui-button ui-button--ghost ui-button--menu"
                   >
                     <CloudArrowDownIcon className="w-5 h-5 text-primary" />
                     <span>Sao lưu dữ liệu</span>
@@ -578,7 +578,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
                   </div>
                   <button
                     onClick={openBillTemplate}
-                     className="w-full text-left flex items-center gap-3 px-3 py-2.5 text-sm text-text-main rounded-2xl hover:bg-background transition-colors"
+                     className="w-full text-left ui-button ui-button--ghost ui-button--menu"
                   >
                     <SwatchIcon className="w-5 h-5 text-primary" />
                     <span>Mẫu Hóa Đơn</span>
@@ -589,7 +589,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
                       setIsSettingsMenuOpen(false);
                       onOpenAccount();
                     }}
-                    className="w-full text-left flex items-center gap-3 px-3 py-2.5 text-sm text-text-main rounded-2xl hover:bg-background transition-colors"
+                    className="w-full text-left ui-button ui-button--ghost ui-button--menu"
                   >
                     <UsersIcon className="w-5 h-5 text-primary" />
                     <span>Tài khoản</span>

@@ -309,14 +309,14 @@ const BillViewModal: React.FC<BillViewModalProps> = ({ bill, onClose, shopName, 
 
         {/* Action Buttons */}
         <div className="p-4 bg-background border-t border-border flex space-x-3 shrink-0">
-            <button onClick={onClose} className="flex-1 py-3 bg-surface border border-border text-text-main rounded-2xl hover:bg-secondary-hover active:bg-secondary-pressed transition-colors font-bold shadow-sm">
+            <button onClick={onClose} className="flex-1 ui-button ui-button--secondary">
                 Đóng
             </button>
-            <button onClick={handleDownloadImage} disabled={isDownloading} className="flex-1 py-3 bg-surface border border-border text-text-main rounded-2xl hover:bg-secondary-hover active:bg-secondary-pressed transition-colors font-bold shadow-sm flex items-center justify-center gap-2">
+            <button onClick={handleDownloadImage} disabled={isDownloading} className="flex-1 ui-button ui-button--secondary">
                 <ArrowDownTrayIcon className="w-5 h-5" />
                 <span>{isDownloading ? '...' : 'Lưu Ảnh'}</span>
             </button>
-            <button onClick={handlePrint} className="flex-1 py-3 bg-primary text-on-primary rounded-2xl hover:bg-primary-hover active:bg-primary-pressed transition-colors font-bold shadow-lg shadow-primary/30 flex items-center justify-center gap-2">
+            <button onClick={handlePrint} className="flex-1 ui-button ui-button--primary">
                 <PrinterIcon className="w-5 h-5" />
                 <span>In</span>
             </button>

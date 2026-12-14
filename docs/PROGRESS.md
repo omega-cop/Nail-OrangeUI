@@ -580,3 +580,8 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 
 - Navbar ẩn sau 24 px cuộn xuống, hiện sau 12 px cuộn lên, khi về đầu hoặc khi chuyển tab. Theo dõi cả trang và vùng cuộn lồng, giới hạn vị trí tại hai đầu và tắt tương tác khi ẩn. Không đưa trạng thái cuộn vào React.
 - Typecheck và Playwright Chromium/WebKit đạt ở 320, 390, 430 px, gồm cuộn nhỏ, nhanh, đổi hướng, đầu/cuối, đổi tab, cuộn lồng, overscroll mô phỏng, reduced motion và desktop. Safe area 34 px đã thử trên Chromium. Chờ nghiệm thu iOS PWA trên thiết bị thật.
+
+## UI-04 · Mobile UI Consistency · 14/12/2026
+
+- CTA nổi và nút lên đầu trang dùng trạng thái navbar hiện có, hạ/nâng theo kích thước thật của navbar. Khách hàng mobile dùng mặt kem 16 px và danh sách có divider, giữ dữ liệu và thao tác hiện hành.
+- Chuẩn hóa các nút nghiệp vụ theo mẫu Tạo hóa đơn đã đo và cập nhật skill Nail Design System. Typecheck, hồi quy khách mới 2/2 và Playwright Chromium/WebKit đạt ở 320, 390, 430 và 1440 px. Safe area 34 px được mô phỏng trên Chromium. Chờ nghiệm thu thiết bị thật.

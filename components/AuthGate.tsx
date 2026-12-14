@@ -24,8 +24,8 @@ import type { PasswordLinkStage } from '../lib/passwordLink';
 
 const cardStyle = 'w-full max-w-sm rounded-3xl border border-border bg-surface p-6 shadow-floating sm:p-8';
 const inputStyle = 'mt-1 w-full rounded-2xl border border-control bg-background px-4 py-3 focus:outline-none focus:ring-2 focus:ring-focus';
-const primaryButton = 'w-full rounded-2xl bg-primary px-4 py-3 font-semibold text-on-primary hover:bg-primary-hover active:bg-primary-pressed disabled:opacity-50';
-const secondaryButton = 'w-full rounded-2xl border border-control px-4 py-3 font-semibold hover:bg-secondary-hover active:bg-secondary-pressed disabled:opacity-50';
+const primaryButton = 'w-full ui-button ui-button--primary';
+const secondaryButton = 'w-full ui-button ui-button--secondary';
 const textButton = 'text-sm font-semibold text-primary hover:underline disabled:opacity-50';
 type Notice = { text: string; error?: boolean };
 type RunAction = (action: () => Promise<void | string>, linking?: boolean) => Promise<boolean>;

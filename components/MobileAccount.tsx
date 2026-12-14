@@ -35,8 +35,8 @@ interface Props {
   onRename: () => void;
 }
 
-const iconButton = 'flex size-11 shrink-0 items-center justify-center rounded-full text-text-main hover:bg-secondary';
-const menuButton = 'flex min-h-11 w-full items-center gap-3 rounded-xl px-2 text-left text-sm font-semibold hover:bg-secondary';
+const iconButton = 'ui-button ui-button--icon';
+const menuButton = 'w-full text-left ui-button ui-button--ghost ui-button--menu';
 
 function Portrait({ image, size, onError }: { image: string; size: number; onError?: () => void }) {
   return <img src={image} alt="" width={size} height={size} referrerPolicy="no-referrer"
@@ -186,13 +186,13 @@ export default function MobileAccount({ uid, account, buildId, onAccount, onBack
                 )}
                 {saveError && <p role="alert" className="mt-3 text-sm text-error">Chưa lưu được avatar. Hãy thử lại.</p>}
                 <button type="button" onClick={saveAvatar}
-                  className="mt-5 min-h-11 w-full rounded-xl bg-primary px-4 py-2 font-semibold text-on-primary hover:bg-primary-hover">Lưu thay đổi</button>
+                  className="mt-5 w-full ui-button ui-button--primary">Lưu thay đổi</button>
               </>
             ) : (
               <>
                 <div className="my-3 flex flex-col items-center text-center">
                   {portrait(saved, 64)}
-                  <button type="button" className="min-h-11 px-3 text-sm font-semibold text-primary" onClick={openPicker}>Đổi avatar</button>
+                  <button type="button" className="ui-button ui-button--ghost" onClick={openPicker}>Đổi avatar</button>
                   <p className="max-w-full break-all text-sm font-semibold">{account.email}</p>
                 </div>
                 <ul className="mb-3 grid gap-1 text-sm" aria-label="Phương thức đăng nhập">
@@ -214,7 +214,7 @@ export default function MobileAccount({ uid, account, buildId, onAccount, onBack
                   <button type="button" className={menuButton} onClick={() => openExisting(onRename)}><PencilIcon aria-hidden="true" className="size-5 text-primary" /> Đổi tên tiệm</button>
                 </div>
                 <div className="border-t border-divider pt-1">
-                  <button type="button" disabled={account.busy} className={`${menuButton} text-error disabled:opacity-60`} onClick={account.logout}>
+                  <button type="button" disabled={account.busy} className={`${menuButton} ui-button--danger-ghost`} onClick={account.logout}>
                     <ArrowRightOnRectangleIcon aria-hidden="true" className="size-5" /> Đăng xuất
                   </button>
                   {account.busy ? <p role="status" className="text-sm text-muted-strong">Đang xử lý…</p> : account.notice && (
