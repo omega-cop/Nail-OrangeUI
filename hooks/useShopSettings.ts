@@ -1,12 +1,12 @@
 
 import { useState, useEffect } from 'react';
+import { accountStorageKey } from '../lib/accountStorage';
 
-const SHOP_SETTINGS_KEY = 'nailSpaShopSettings';
-
-export const useShopSettings = () => {
+export const useShopSettings = (uid: string) => {
+  const settingsKey = accountStorageKey(uid, 'nailSpaShopSettings');
   const [shopName, setShopName] = useState<string>(() => {
     try {
-      const stored = localStorage.getItem(SHOP_SETTINGS_KEY);
+      const stored = localStorage.getItem(settingsKey);
       return stored ? JSON.parse(stored).shopName || 'Nail Spa' : 'Nail Spa';
     } catch {
       return 'Nail Spa';
@@ -15,7 +15,7 @@ export const useShopSettings = () => {
 
   const [billTheme, setBillTheme] = useState<string>(() => {
     try {
-      const stored = localStorage.getItem(SHOP_SETTINGS_KEY);
+      const stored = localStorage.getItem(settingsKey);
       return stored ? JSON.parse(stored).billTheme || 'default' : 'default';
     } catch {
       return 'default';
@@ -31,8 +31,12 @@ export const useShopSettings = () => {
   }
 
   useEffect(() => {
-    localStorage.setItem(SHOP_SETTINGS_KEY, JSON.stringify({ shopName, billTheme }));
-  }, [shopName, billTheme]);
+    try {
+      localStorage.setItem(settingsKey, JSON.stringify({ shopName, billTheme }));
+    } catch (error) {
+      console.error("Error saving shop settings", error);
+    }
+  }, [shopName, billTheme, settingsKey]);
 
   return { shopName, updateShopName, billTheme, updateBillTheme };
 };

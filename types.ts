@@ -31,6 +31,7 @@ export interface ServiceItem {
 
 export interface Bill {
   id: string;
+  customerId?: string;
   customerName: string;
   date: string; // ISO 8601 format with time: YYYY-MM-DDTHH:mm:ss.sssZ
   items: ServiceItem[];

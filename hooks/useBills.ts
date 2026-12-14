@@ -1,13 +1,13 @@
 
 import { useState, useEffect, useCallback } from 'react';
+import { accountStorageKey } from '../lib/accountStorage';
 import type { Bill } from '../types';
 
-const BIllS_STORAGE_KEY = 'nailSpaBills';
-
-const useBills = () => {
+const useBills = (uid: string) => {
+  const billsKey = accountStorageKey(uid, 'nailSpaBills');
   const [bills, setBills] = useState<Bill[]>(() => {
     try {
-      const storedBills = localStorage.getItem(BIllS_STORAGE_KEY);
+      const storedBills = localStorage.getItem(billsKey);
       return storedBills ? JSON.parse(storedBills) : [];
     } catch (error) {
       console.error("Error reading bills from localStorage", error);
@@ -17,11 +17,11 @@ const useBills = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(BIllS_STORAGE_KEY, JSON.stringify(bills));
+      localStorage.setItem(billsKey, JSON.stringify(bills));
     } catch (error) {
       console.error("Error saving bills to localStorage", error);
     }
-  }, [bills]);
+  }, [bills, billsKey]);
 
   const addBill = useCallback((bill: Omit<Bill, 'id'>) => {
     const newBill: Bill = {
@@ -41,11 +41,7 @@ const useBills = () => {
     setBills(prevBills => prevBills.filter(bill => bill.id !== billId));
   }, []);
 
-  const restoreBills = useCallback((billsToRestore: Bill[]) => {
-    setBills(billsToRestore);
-  }, []);
-
-  return { bills, addBill, updateBill, deleteBill, restoreBills };
+  return { bills, addBill, updateBill, deleteBill };
 };
 
 export default useBills;

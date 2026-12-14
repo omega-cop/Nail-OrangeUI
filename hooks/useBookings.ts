@@ -1,13 +1,13 @@
 
 import { useState, useEffect, useCallback } from 'react';
+import { accountStorageKey } from '../lib/accountStorage';
 import type { Booking } from '../types';
 
-const BOOKINGS_STORAGE_KEY = 'nailSpaBookings';
-
-const useBookings = () => {
+const useBookings = (uid: string) => {
+  const bookingsKey = accountStorageKey(uid, 'nailSpaBookings');
   const [bookings, setBookings] = useState<Booking[]>(() => {
     try {
-      const stored = localStorage.getItem(BOOKINGS_STORAGE_KEY);
+      const stored = localStorage.getItem(bookingsKey);
       return stored ? JSON.parse(stored) : [];
     } catch (error) {
       console.error("Error reading bookings from localStorage", error);
@@ -17,11 +17,11 @@ const useBookings = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(bookings));
+      localStorage.setItem(bookingsKey, JSON.stringify(bookings));
     } catch (error) {
       console.error("Error saving bookings to localStorage", error);
     }
-  }, [bookings]);
+  }, [bookings, bookingsKey]);
 
   const addBooking = useCallback((booking: Omit<Booking, 'id'>) => {
     const newBooking: Booking = {

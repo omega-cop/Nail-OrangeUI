@@ -1,0 +1,273 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isVerifiedOwner(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true;
+    }
+
+    function requiredMetadata() {
+      return ['schemaVersion', 'revision', 'createdAtServer', 'updatedAt', 'createOperationId'];
+    }
+
+    function fields(data, required, optional) {
+      let mandatory = requiredMetadata().concat(required);
+      return data.keys().hasAll(mandatory) && data.keys().hasOnly(mandatory.concat(optional));
+    }
+
+    function safeId(value) {
+      return value is string && value.matches('^[-A-Za-z0-9_.:]{1,128}$');
+    }
+
+    function label(value, maxLength) {
+      return value is string && value.size() <= maxLength && value.matches('(?s).*\\S.*');
+    }
+
+    function amount(value) {
+      return value is number && value >= 0 && value <= 1000000000000;
+    }
+
+    function validMetadata(data) {
+      return data.schemaVersion is int && data.schemaVersion == 1
+        && data.revision is int && data.revision > 0
+        && data.createdAtServer is timestamp && data.updatedAt == request.time
+        && safeId(data.createOperationId);
+    }
+
+    function validCreate() {
+      let data = request.resource.data;
+      return validMetadata(data) && data.revision == 1 && data.createdAtServer == request.time;
+    }
+
+    function validUpdate() {
+      let data = request.resource.data;
+      return validMetadata(data) && data.revision == resource.data.revision + 1
+        && data.createdAtServer == resource.data.createdAtServer
+        && data.createOperationId == resource.data.createOperationId;
+    }
+
+    function validLine(line) {
+      return line.keys().hasOnly(['id', 'serviceId', 'name', 'price', 'quantity', 'variantName'])
+        && line.id is string && line.serviceId is string && line.name is string
+        && line.price is number && line.price >= 0 && line.price <= 1000000000000
+        && line.quantity is int && line.quantity >= 1 && line.quantity <= 1000
+        && line.get('variantName', '') is string;
+    }
+
+
+    function validLines(lines) {
+      let size = lines is list ? lines.size() : 0;
+      return size >= 1 && size <= 6 && validLine(lines[0])
+        && (size <= 1 || validLine(lines[1]))
+        && (size <= 2 || validLine(lines[2]))
+        && (size <= 3 || validLine(lines[3]))
+        && (size <= 4 || validLine(lines[4]))
+        && (size <= 5 || validLine(lines[5]));
+    }
+
+
+    function validDiscount(data) {
+      return !data.keys().hasAny(['discountType', 'discountValue'])
+        || (data.keys().hasAll(['discountType', 'discountValue'])
+          && data.discountType in ['percent', 'amount']
+          && amount(data.discountValue)
+          && (data.discountType != 'percent' || data.discountValue <= 100));
+    }
+
+    function validSale(data) {
+      return label(data.customerName, 160)
+        && (!('customerId' in data) || safeId(data.customerId))
+        && data.date is timestamp && validLines(data.items) && amount(data.total)
+        && validDiscount(data)
+        && (!('note' in data) || (data.note is string && data.note.size() <= 2000));
+    }
+
+    function customerReferenceExists(uid, data) {
+      return !('customerId' in data)
+        || existsAfter(/databases/$(database)/documents/users/$(uid)/customers/$(data.customerId));
+    }
+
+    function validBill(data) {
+      return fields(data, ['customerName', 'date', 'items', 'total'],
+          ['customerId', 'discountType', 'discountValue', 'note', 'sourceBookingId'])
+        && validSale(data)
+        && (!('sourceBookingId' in data) || safeId(data.sourceBookingId));
+    }
+
+    function validBooking(data) {
+      return fields(data, ['customerName', 'date', 'items', 'total', 'bookingCreatedAt'],
+          ['customerId', 'discountType', 'discountValue', 'note'])
+        && validSale(data) && data.bookingCreatedAt is timestamp;
+    }
+
+    function validCustomer(data) {
+      return fields(data, ['name'], ['phone', 'dob']) && label(data.name, 160)
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && (!('dob' in data) || (data.dob is string
+          && data.dob.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')));
+    }
+
+    function validVariant(variant) {
+      return variant.keys().hasOnly(['id', 'name', 'price'])
+        && safeId(variant.id) && label(variant.name, 160) && amount(variant.price);
+    }
+
+    function validVariants(variants) {
+      let size = variants is list ? variants.size() : 0;
+      return size >= 1 && size <= 6 && validVariant(variants[0])
+        && (size <= 1 || validVariant(variants[1]))
+        && (size <= 2 || validVariant(variants[2]))
+        && (size <= 3 || validVariant(variants[3]))
+        && (size <= 4 || validVariant(variants[4]))
+        && (size <= 5 || validVariant(variants[5]));
+    }
+
+
+    function validService(data) {
+      return fields(data, ['name', 'price', 'priceType', 'allowQuantity'], ['categoryId', 'variants'])
+        && label(data.name, 160) && amount(data.price) && data.allowQuantity is bool
+        && (!('categoryId' in data) || safeId(data.categoryId))
+        && ((data.priceType == 'fixed' && data.get('variants', []) == [])
+          || (data.priceType == 'variable' && data.price == 0 && validVariants(data.variants)));
+    }
+
+    function categoryIdAt(order, index) {
+      return order.size() <= index || safeId(order[index]);
+    }
+
+    function validCategoryOrder(order) {
+      return order is list && order.size() <= 20 && order.toSet().size() == order.size()
+        && categoryIdAt(order, 0)
+        && categoryIdAt(order, 1)
+        && categoryIdAt(order, 2)
+        && categoryIdAt(order, 3)
+        && categoryIdAt(order, 4)
+        && categoryIdAt(order, 5)
+        && categoryIdAt(order, 6)
+        && categoryIdAt(order, 7)
+        && categoryIdAt(order, 8)
+        && categoryIdAt(order, 9)
+        && categoryIdAt(order, 10)
+        && categoryIdAt(order, 11)
+        && categoryIdAt(order, 12)
+        && categoryIdAt(order, 13)
+        && categoryIdAt(order, 14)
+        && categoryIdAt(order, 15)
+        && categoryIdAt(order, 16)
+        && categoryIdAt(order, 17)
+        && categoryIdAt(order, 18)
+        && categoryIdAt(order, 19);
+    }
+
+    function validSettings(data) {
+      return fields(data, ['shopName', 'billTheme', 'categoryOrder'], ['defaultsVersion'])
+        && label(data.shopName, 160)
+        && data.billTheme in ['default', 'blue', 'gold', 'green', 'orange']
+        && validCategoryOrder(data.categoryOrder)
+        && (!('defaultsVersion' in data) || (data.defaultsVersion is int && data.defaultsVersion > 0));
+    }
+
+    function validRevisionMarker(data) {
+      return data.keys().hasAll(['revision', 'updatedAt'])
+        && data.keys().hasOnly(['revision', 'updatedAt'])
+        && data.revision is int && data.revision > 0 && data.updatedAt == request.time;
+    }
+
+    // Require a new revision in the same commit for every business change.
+    function advancesDataRevision(uid) {
+      let marker = /databases/$(database)/documents/users/$(uid)/internal/dataRevision;
+      let next = getAfter(marker).data;
+      return validRevisionMarker(next)
+        && next.revision == (exists(marker) ? get(marker).data.revision + 1 : 1);
+    }
+
+    function matchesConversion(uid, billId, data) {
+      let booking = /databases/$(database)/documents/users/$(uid)/bookings/$(data.sourceBookingId);
+      return billId == 'booking_' + data.sourceBookingId
+        && exists(booking) && !existsAfter(booking)
+        && data.diff(get(booking).data).affectedKeys().hasOnly(
+          requiredMetadata().concat(['date', 'sourceBookingId', 'bookingCreatedAt']));
+    }
+
+    function validNewBill(uid, billId, data) {
+      return validBill(data)
+        && ('sourceBookingId' in data
+          ? matchesConversion(uid, billId, data)
+          : !billId.matches('^booking_.*$') && customerReferenceExists(uid, data));
+    }
+
+    function customerLinkUnchangedOrExists(uid, data) {
+      return data.get('customerId', '') == resource.data.get('customerId', '')
+        || customerReferenceExists(uid, data);
+    }
+
+    match /users/{uid}/bills/{billId} {
+      allow get, list: if isVerifiedOwner(uid);
+      allow create: if isVerifiedOwner(uid) && safeId(billId) && validCreate()
+        && validNewBill(uid, billId, request.resource.data) && advancesDataRevision(uid);
+      allow update: if isVerifiedOwner(uid) && validUpdate() && validBill(request.resource.data)
+        && request.resource.data.get('sourceBookingId', '') == resource.data.get('sourceBookingId', '')
+        && customerLinkUnchangedOrExists(uid, request.resource.data) && advancesDataRevision(uid);
+      allow delete: if isVerifiedOwner(uid) && advancesDataRevision(uid);
+    }
+
+    match /users/{uid}/bookings/{bookingId} {
+      allow get, list: if isVerifiedOwner(uid);
+      allow create: if isVerifiedOwner(uid) && safeId(bookingId) && validCreate()
+        && validBooking(request.resource.data) && request.resource.data.bookingCreatedAt == request.time
+        && customerReferenceExists(uid, request.resource.data) && advancesDataRevision(uid);
+      allow update: if isVerifiedOwner(uid) && validUpdate() && validBooking(request.resource.data)
+        && request.resource.data.bookingCreatedAt == resource.data.bookingCreatedAt
+        && customerLinkUnchangedOrExists(uid, request.resource.data) && advancesDataRevision(uid);
+      allow delete: if isVerifiedOwner(uid) && advancesDataRevision(uid);
+    }
+
+    match /users/{uid}/customers/{customerId} {
+      allow get, list: if isVerifiedOwner(uid);
+      allow create: if isVerifiedOwner(uid) && safeId(customerId) && validCreate()
+        && validCustomer(request.resource.data) && advancesDataRevision(uid);
+      allow update: if isVerifiedOwner(uid) && validUpdate()
+        && validCustomer(request.resource.data) && advancesDataRevision(uid);
+      allow delete: if isVerifiedOwner(uid) && advancesDataRevision(uid);
+    }
+
+    match /users/{uid}/services/{serviceId} {
+      allow get, list: if isVerifiedOwner(uid);
+      allow create: if isVerifiedOwner(uid) && safeId(serviceId) && validCreate()
+        && validService(request.resource.data) && advancesDataRevision(uid);
+      allow update: if isVerifiedOwner(uid) && validUpdate()
+        && validService(request.resource.data) && advancesDataRevision(uid);
+      allow delete: if isVerifiedOwner(uid) && advancesDataRevision(uid);
+    }
+
+    match /users/{uid}/categories/{categoryId} {
+      allow get, list: if isVerifiedOwner(uid);
+      allow create: if isVerifiedOwner(uid) && safeId(categoryId) && validCreate()
+        && fields(request.resource.data, ['name'], []) && label(request.resource.data.name, 160)
+        && advancesDataRevision(uid);
+      allow update: if isVerifiedOwner(uid) && validUpdate()
+        && fields(request.resource.data, ['name'], []) && label(request.resource.data.name, 160)
+        && advancesDataRevision(uid);
+      allow delete: if isVerifiedOwner(uid) && advancesDataRevision(uid);
+    }
+
+    match /users/{uid}/settings/shop {
+      allow get: if isVerifiedOwner(uid);
+      allow create: if isVerifiedOwner(uid) && validCreate()
+        && validSettings(request.resource.data) && advancesDataRevision(uid);
+      allow update: if isVerifiedOwner(uid) && validUpdate()
+        && validSettings(request.resource.data) && advancesDataRevision(uid);
+      allow delete: if isVerifiedOwner(uid) && advancesDataRevision(uid);
+    }
+
+    match /users/{uid}/internal/dataRevision {
+      allow get: if isVerifiedOwner(uid);
+      allow create: if isVerifiedOwner(uid) && validRevisionMarker(request.resource.data)
+        && request.resource.data.revision == 1;
+      allow update: if isVerifiedOwner(uid) && validRevisionMarker(request.resource.data)
+        && request.resource.data.revision == resource.data.revision + 1;
+    }
+  }
+}

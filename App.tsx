@@ -9,71 +9,94 @@ import { useShopSettings } from './hooks/useShopSettings';
 import BillList from './components/BillList';
 import BillEditor from './components/BillEditor';
 import Dashboard from './components/Dashboard';
+import BrandLogo from './components/BrandLogo';
 import ServiceManager from './components/ServiceManager';
 import CustomerList from './components/CustomerList';
 import RevenueCalendar from './components/RevenueCalendar';
-import { ListBulletIcon, TagIcon, HomeIcon, UsersIcon, CloudArrowDownIcon, CloudArrowUpIcon, Cog6ToothIcon, SwatchIcon, BellIcon, ArrowRightOnRectangleIcon, CheckIcon, TrashIcon } from './components/icons';
-import { formatSpecificDateTime } from './utils/dateUtils';
+import ManicureLoading from './components/ManicureLoading';
+import MobileAccount, { type MobileAccountDetails } from './components/MobileAccount';
+import SeasonalHeader from './components/SeasonalHeader';
+import { HouseIcon } from '@phosphor-icons/react/dist/csr/House';
+import { ReceiptIcon } from '@phosphor-icons/react/dist/csr/Receipt';
+import { TagIcon } from '@phosphor-icons/react/dist/csr/Tag';
+import { UsersThreeIcon } from '@phosphor-icons/react/dist/csr/UsersThree';
+import { UsersIcon, CloudArrowDownIcon, Cog6ToothIcon, SwatchIcon, ArrowRightOnRectangleIcon, CheckIcon } from './components/icons';
+import TodayBookings from './components/TodayBookings';
+import { usingCloudData, usingDataEmulator, usingProduction, usingStaging } from './lib/firebase';
+import type { useCloudWorkspace, ActionResult } from './hooks/useCloudWorkspace';
+import { observedVersion } from './lib/data/observedVersion';
+import type { Revision } from './lib/data/firestoreRepositoryV2';
+import { useSessionDraft } from './hooks/useSessionDraft';
+import { appBuildId } from './lib/pwaUpdate';
+import { useMobileNavigation } from './hooks/useMobileNavigation';
 
-const NOTIFIED_BOOKINGS_KEY = 'nailSpaNotifiedBookings';
+const workspaceNavigation = [
+  { view: 'dashboard', label: 'Tổng quan', Icon: HouseIcon },
+  { view: 'list', label: 'Hóa đơn', Icon: ReceiptIcon },
+  { view: 'services', label: 'Dịch vụ', Icon: TagIcon },
+  { view: 'customers', label: 'Khách hàng', Icon: UsersThreeIcon },
+] as const;
 
-const App: React.FC = () => {
-  const { bills, addBill, updateBill, deleteBill, restoreBills } = useBills();
+export type AppProps = { uid: string; onOpenAccount: () => void; account: MobileAccountDetails; sessionLocked?: boolean };
+type LocalData = ReturnType<typeof useBills> & ReturnType<typeof useBookings> & ReturnType<typeof useServices>
+  & ReturnType<typeof useCustomers> & ReturnType<typeof useShopSettings>;
+type AppData = { [K in keyof LocalData]: LocalData[K] extends (...args: infer Args) => void
+  ? (...args: Args) => ActionResult : LocalData[K] };
+type CloudWorkspace = ReturnType<typeof useCloudWorkspace>;
+
+function LocalApp(props: AppProps) {
+  const data = { ...useBills(props.uid), ...useServices(props.uid), ...useBookings(props.uid),
+    ...useCustomers(props.uid), ...useShopSettings(props.uid) };
+  return <AppView {...props} data={data} />;
+}
+
+const CloudApp = import.meta.env.DEV || import.meta.env.MODE === 'iphone-emulator' || import.meta.env.MODE === 'staging' || __NAIL_PROD_BUILD__
+  ? React.lazy(() => import('./components/CloudApp'))
+  : null;
+
+export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspace }> = ({ uid, onOpenAccount, account, sessionLocked, data, cloud }) => {
+  const { bills, addBill, updateBill, deleteBill } = data;
   const { 
-      services, addService, updateService, deleteService, restoreServices,
-      categories, addCategory, updateCategory, deleteCategory, restoreCategories, reorderCategories
-  } = useServices();
-  const { bookings, addBooking, updateBooking, deleteBooking } = useBookings();
-  const { customers, addCustomer, updateCustomer, deleteCustomer } = useCustomers();
-  const { shopName, updateShopName, billTheme, updateBillTheme } = useShopSettings();
+      services, addService, updateService, deleteService,
+      categories, addCategory, updateCategory, deleteCategory, reorderCategories
+  } = data;
+  const { bookings, addBooking, updateBooking, deleteBooking } = data;
+  const { customers, addCustomer, updateCustomer, deleteCustomer } = data;
+  const { shopName, updateShopName, billTheme, updateBillTheme } = data;
   
   const [currentView, setCurrentView] = useState<View>('dashboard');
+  const selectCloudView = cloud?.setView;
+  const selectCloudMonth = cloud?.setMonth;
+  useEffect(() => {
+    selectCloudView?.(currentView);
+    if (currentView === 'revenue-calendar') selectCloudMonth?.('');
+  }, [currentView, selectCloudView, selectCloudMonth]);
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
+  const [conversion, setConversion] = useState<{ source: Booking; from: View } | null>(null);
+  const openingConversion = useRef(false);
+  const savingLocalConversion = useRef(false);
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
   
   // State for Date Navigation (Calendar -> List)
   const [targetDate, setTargetDate] = useState<string | null>(null);
+  const conversionDraft = useMemo(() => conversion ? { ...conversion.source, date: new Date().toISOString() } : null,
+    [conversion]);
 
   // State for Shop Name Editor
   const [isEditingShopName, setIsEditingShopName] = useState(false);
   const [tempShopName, setTempShopName] = useState('');
+  useSessionDraft(isEditingShopName && tempShopName !== shopName, isEditingShopName);
+  const editShopVersion = useRef<Revision | null>(null);
 
   // State for Theme Selector
   const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
-
-  // Scroll Aware Navigation State
-  const [isNavVisible, setIsNavVisible] = useState(true);
-  const lastScrollY = useRef(0);
-
-  // --- Notification / Booking Check Logic ---
-  // Using a queue for multiple concurrent notifications
-  const [dueBookingQueue, setDueBookingQueue] = useState<Booking[]>([]);
-  
-  // Persist notified IDs to localStorage so we don't spam users on reload, 
-  // but we CAN catch up on missed notifications.
-  const [notifiedBookingIds, setNotifiedBookingIds] = useState<Set<string>>(() => {
-      try {
-          const stored = localStorage.getItem(NOTIFIED_BOOKINGS_KEY);
-          return stored ? new Set(JSON.parse(stored)) : new Set();
-      } catch {
-          return new Set();
-      }
-  });
-
-  // Effect to save notified IDs
-  useEffect(() => {
-      localStorage.setItem(NOTIFIED_BOOKINGS_KEY, JSON.stringify([...notifiedBookingIds]));
-  }, [notifiedBookingIds]);
-  
-  // Snooze Logic
-  const [isSnoozeMode, setIsSnoozeMode] = useState(false);
-  const [snoozeDuration, setSnoozeDuration] = useState<number | null>(null);
+  useSessionDraft(false, isThemeModalOpen);
 
   // Persist Tab Selection in BillList
   const [activeListTab, setActiveListTab] = useState<'bills' | 'bookings'>('bills');
+  const mobileNavigation = useMobileNavigation(currentView, activeListTab);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
   const createModeRef = useRef<'bill' | 'booking'>('bill');
 
@@ -90,83 +113,24 @@ const App: React.FC = () => {
     };
   }, []);
 
-  // Handle Scroll for Menu Visibility
   useEffect(() => {
-    const handleScroll = () => {
-      const currentScrollY = window.scrollY;
-      
-      if (currentScrollY > lastScrollY.current && currentScrollY > 50) {
-        // Scrolling down & past threshold -> Hide
-        setIsNavVisible(false);
-      } else {
-        // Scrolling up -> Show
-        setIsNavVisible(true);
-      }
-      
-      lastScrollY.current = currentScrollY;
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  // --- Booking Timer Logic (Catch-up Mechanism) ---
-  useEffect(() => {
-      const checkBookings = () => {
-          const now = new Date();
-          const newDueBookings: Booking[] = [];
-          
-          bookings.forEach(booking => {
-              const bookingDate = new Date(booking.date);
-              
-              // CATCH-UP LOGIC:
-              // 1. Check if booking time is NOW or IN THE PAST (bookingDate <= now)
-              // 2. Check if we haven't notified yet (!notifiedBookingIds.has)
-              // 3. Optional: Only catch up within last 24 hours to avoid notifying ancient bookings
-              const isDue = bookingDate <= now;
-              const isRecent = bookingDate.getTime() > (now.getTime() - 24 * 60 * 60 * 1000); // Within last 24h
-
-              if (isDue && isRecent && !notifiedBookingIds.has(booking.id)) {
-                   // Check if already in queue to avoid duplicates in state
-                   setDueBookingQueue(prevQueue => {
-                       if (prevQueue.some(b => b.id === booking.id)) return prevQueue;
-                       return [...prevQueue, booking];
-                   });
-                   
-                   setNotifiedBookingIds(prev => {
-                       const next = new Set(prev);
-                       next.add(booking.id);
-                       return next;
-                   });
-              }
-          });
-      };
-
-      // Check immediately on mount (to handle "opening the app" scenario)
-      checkBookings();
-
-      const intervalId = setInterval(checkBookings, 5000); // Check every 5 seconds
-      return () => clearInterval(intervalId);
-  }, [bookings, notifiedBookingIds]);
+    window.scrollTo(0, 0);
+  }, [currentView]);
 
 
-  const handleDownloadData = useCallback(() => {
+
+
+  const handleDownloadData = async () => {
     try {
-      const billsData = localStorage.getItem('nailSpaBills') || '[]';
-      const servicesData = localStorage.getItem('nailSpaServices') || '[]';
-      const categoriesData = localStorage.getItem('nailSpaCategories') || '[]';
-      const settingsData = localStorage.getItem('nailSpaShopSettings') || '{"shopName": "Nail Spa"}';
-      const bookingsData = localStorage.getItem('nailSpaBookings') || '[]';
-      const customersData = localStorage.getItem('nailSpaCustomers') || '[]';
-      
-      const backupData = {
-        bills: JSON.parse(billsData),
-        services: JSON.parse(servicesData),
-        categories: JSON.parse(categoriesData),
-        settings: JSON.parse(settingsData),
-        bookings: JSON.parse(bookingsData),
-        customers: JSON.parse(customersData)
+      const backupData = cloud ? await cloud.exportSnapshot() : {
+        bills,
+        services,
+        categories,
+        settings: { shopName, billTheme },
+        bookings,
+        customers,
       };
+      if (!backupData) return;
 
       const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -184,79 +148,43 @@ const App: React.FC = () => {
       console.error("Failed to download data", error);
       alert("Đã xảy ra lỗi khi tải xuống dữ liệu.");
     }
-  }, []);
-
-  const handleTriggerUpload = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const text = e.target?.result as string;
-        const data = JSON.parse(text);
-
-        if (Array.isArray(data.bills) && Array.isArray(data.services)) {
-          if (window.confirm('Thao tác này sẽ ghi đè lên toàn bộ dữ liệu hiện tại. Bạn có chắc chắn muốn tiếp tục không?')) {
-            restoreBills(data.bills);
-            restoreServices(data.services);
-            if (data.categories && Array.isArray(data.categories)) {
-                restoreCategories(data.categories);
-            }
-            if (data.settings) {
-                if (data.settings.shopName) updateShopName(data.settings.shopName);
-                if (data.settings.billTheme) updateBillTheme(data.settings.billTheme);
-            }
-            // Note: Currently restore functions for bookings/customers are not exposed from hooks but data structure supports it.
-            // For a production app, we should add restoreBookings and restoreCustomers to hooks.
-            alert('Dữ liệu đã được khôi phục thành công.');
-            window.location.reload(); 
-          }
-        } else {
-          alert('Tệp không hợp lệ. Vui lòng đảm bảo tệp chứa dữ liệu hóa đơn và dịch vụ.');
-        }
-      } catch (error) {
-        console.error("Failed to upload data", error);
-        alert('Đã xảy ra lỗi khi đọc tệp. Tệp có thể bị hỏng hoặc không đúng định dạng.');
-      } finally {
-        setIsSettingsMenuOpen(false);
-        if(event.target) {
-            event.target.value = '';
-        }
-      }
-    };
-    reader.readAsText(file);
   };
 
   // Handlers for Shop Name Editing
   const openShopNameEditor = () => {
+    editShopVersion.current = cloud?.settingsVersion ?? null;
     setTempShopName(shopName);
     setIsEditingShopName(true);
   };
 
-  const saveShopName = (e: React.FormEvent) => {
+  const openBillTemplate = () => {
+    editShopVersion.current = cloud?.settingsVersion ?? null;
+    setIsThemeModalOpen(true);
+    setIsSettingsMenuOpen(false);
+  };
+
+  const saveShopName = async (e: React.FormEvent) => {
     e.preventDefault();
     if (tempShopName.trim()) {
-      updateShopName(tempShopName.trim());
+      const stored = cloud ? cloud.saveSettings({ shopName: tempShopName.trim() }, editShopVersion.current)
+        : updateShopName(tempShopName.trim());
+      if (await stored === false) return;
       setIsEditingShopName(false);
     }
   };
 
   // Themes Data
   const themes = [
-    { id: 'default', name: 'Mặc định (Hồng)', color: 'bg-pink-100 border-pink-300' },
-    { id: 'blue', name: 'Chuyên nghiệp', color: 'bg-blue-100 border-blue-300' },
-    { id: 'gold', name: 'Sang trọng', color: 'bg-stone-800 border-yellow-500' },
-    { id: 'green', name: 'Tươi mới', color: 'bg-emerald-100 border-emerald-300' },
-    { id: 'orange', name: 'Năng động', color: 'bg-orange-100 border-orange-300' },
+    { id: 'default', name: 'Mặc định (Hồng)', color: 'bg-selected border-primary/40' },
+    { id: 'blue', name: 'Chuyên nghiệp', color: 'bg-info-surface border-info/40' },
+    { id: 'gold', name: 'Sang trọng', color: 'bg-receipt-gold-surface border-receipt-gold/40' },
+    { id: 'green', name: 'Tươi mới', color: 'bg-success-surface border-success/40' },
+    { id: 'orange', name: 'Năng động', color: 'bg-receipt-warm-surface border-receipt-warm/40' },
   ];
 
-  const handleSelectTheme = (themeId: string) => {
-    updateBillTheme(themeId);
+  const handleSelectTheme = async (themeId: string) => {
+    const stored = cloud ? cloud.saveSettings({ billTheme: themeId }, editShopVersion.current) : updateBillTheme(themeId);
+    if (await stored === false) return;
     setIsThemeModalOpen(false);
     setIsSettingsMenuOpen(false);
   };
@@ -271,19 +199,23 @@ const App: React.FC = () => {
 
   // --- Bill/Booking Handlers ---
 
-  const handleEditBill = useCallback((bill: Bill) => {
-    setSelectedBill(bill);
+  const handleEditBill = async (bill: Bill) => {
+    const detail = cloud ? await cloud.detail('bills', bill.id) : bill;
+    if (!detail) return;
+    setSelectedBill(detail);
     setSelectedBooking(null);
     setCurrentView('editor');
     setActiveListTab('bills'); // Ensure we return to bills tab
-  }, []);
+  };
 
-  const handleEditBooking = useCallback((booking: Booking) => {
-    setSelectedBooking(booking);
+  const handleEditBooking = async (booking: Booking) => {
+    const detail = cloud ? await cloud.detail('bookings', booking.id) : booking;
+    if (!detail) return;
+    setSelectedBooking(detail);
     setSelectedBill(null);
     setCurrentView('editor');
     setActiveListTab('bookings'); // Ensure we return to bookings tab
-  }, []);
+  };
   
   const handleAddNewBill = () => {
       createModeRef.current = 'bill';
@@ -302,46 +234,63 @@ const App: React.FC = () => {
   };
 
   // Actual Save Handler
-  const onSaveItem = (item: Bill) => {
-      if (selectedBooking) {
-          updateBooking(item as Booking); // Cast to Booking to fix TS error
-      } else if (selectedBill) {
-          updateBill(item);
-      } else {
-           // Creating New
-           if (createModeRef.current === 'booking') {
-               addBooking(item as Booking); // Cast to Booking to fix TS error
-           } else {
-               addBill(item);
-           }
+  const onSaveItem = async (item: Bill) => {
+      if (conversion) {
+        if (cloud) {
+          if (!await cloud.convert(conversion.source, item)) return;
+          setCurrentView(conversion.from);
+          setConversion(null);
+          return;
+        }
+        if (!bookings.some(booking => booking.id === conversion.source.id)) {
+          alert('Lịch hẹn đã được xử lý hoặc đã bị xóa.');
+          return;
+        }
+        if (savingLocalConversion.current) return;
+        savingLocalConversion.current = true;
+        try {
+          if (await addBill(item) === false) return;
+          if (await deleteBooking(conversion.source.id) === false) return;
+          setCurrentView(conversion.from);
+          setConversion(null);
+        } finally {
+          savingLocalConversion.current = false;
+        }
+        return;
       }
+      const result = selectedBooking ? updateBooking(item as Booking) : selectedBill ? updateBill(item)
+        : createModeRef.current === 'booking' ? addBooking(item as Booking) : addBill(item);
+      if (await result === false) return;
       setCurrentView('list');
       setSelectedBill(null);
       setSelectedBooking(null);
   };
 
   const handleCancel = useCallback(() => {
-    setCurrentView(bills.length > 0 || bookings.length > 0 ? 'list' : 'dashboard');
+    setCurrentView(conversion?.from ?? (bills.length > 0 || bookings.length > 0 ? 'list' : 'dashboard'));
+    setConversion(null);
     setSelectedBill(null);
     setSelectedBooking(null);
-  }, [bills.length, bookings.length]);
+  }, [bills.length, bookings.length, conversion]);
 
-  const handleConvertToBill = (booking: Booking) => {
-      if (window.confirm(`Xác nhận chuyển lịch hẹn của "${booking.customerName}" thành hóa đơn?`)) {
-          const { id, ...billData } = booking;
-          const currentTimestamp = new Date().toISOString();
-          const newBill = {
-              ...billData,
-              date: currentTimestamp
-          };
-          addBill(newBill); 
-          deleteBooking(booking.id);
-          alert("Đã chuyển thành hóa đơn thành công!");
-      }
+  const handleConvertToBill = async (booking: Booking) => {
+    if (openingConversion.current) return;
+    openingConversion.current = true;
+    try {
+      const source = cloud ? await cloud.detail('bookings', booking.id) : booking;
+      if (!source) return;
+      setConversion({ source, from: currentView });
+      setSelectedBill(null);
+      setSelectedBooking(null);
+      setCurrentView('editor');
+    } finally {
+      openingConversion.current = false;
+    }
   };
 
   // --- Cascade Update Customer Logic ---
   const handleCustomerUpdateCascade = (oldName: string, customerData: Customer) => {
+      if (cloud) return customerData.id ? updateCustomer(customerData) : addCustomer(customerData);
       // 1. Update (or Create if virtual) the Profile
       if (customerData.id) {
           updateCustomer(customerData);
@@ -381,6 +330,7 @@ const App: React.FC = () => {
 
   // --- Cascade Delete Customer Logic ---
   const handleFullCustomerDelete = (customer: { id?: string, name: string }) => {
+      if (cloud) return customer.id ? cloud.removeRecord('customers', customer.id, observedVersion(customer)) : false;
       // 1. Delete all bills for this customer
       const customerNameNormalized = customer.name.toLowerCase().trim();
       
@@ -403,78 +353,31 @@ const App: React.FC = () => {
       }
   };
 
-  // --- Notification / Queue Handlers ---
-  const currentDueBooking = dueBookingQueue.length > 0 ? dueBookingQueue[0] : null;
-
-  const processNextBooking = () => {
-      setDueBookingQueue(prev => prev.slice(1));
-      // Reset states
-      setIsSnoozeMode(false);
-      setSnoozeDuration(null);
-      setShowDeleteConfirmForDue(false);
-  };
-
-  const confirmDueBooking = () => {
-      if (currentDueBooking) {
-          const { id, ...billData } = currentDueBooking;
-          // Set to current time when converting
-          const newBill = { ...billData, date: new Date().toISOString() };
-          addBill(newBill);
-          deleteBooking(currentDueBooking.id);
-          processNextBooking();
-      }
-  };
-
-  const openSnoozeOptions = () => {
-      setIsSnoozeMode(true);
-  };
-
-  const cancelSnooze = () => {
-      setIsSnoozeMode(false);
-      setSnoozeDuration(null);
-  };
-
-  const confirmSnooze = () => {
-      if (currentDueBooking && snoozeDuration) {
-          const newDate = new Date(new Date().getTime() + snoozeDuration * 60000);
-          const updatedBooking = { ...currentDueBooking, date: newDate.toISOString() };
-          
-          updateBooking(updatedBooking);
-          // When snoozing, we update the booking time.
-          // CRITICAL: We must remove it from `notifiedBookingIds` so the "Catch-up" logic
-          // picks it up again when the new time arrives.
-          setNotifiedBookingIds(prev => {
-              const next = new Set(prev);
-              next.delete(currentDueBooking.id);
-              return next;
-          });
-
-          processNextBooking();
-      }
-  };
-  
-  const [showDeleteConfirmForDue, setShowDeleteConfirmForDue] = useState(false);
-
-  const deleteDueBooking = () => {
-      if (currentDueBooking) {
-          deleteBooking(currentDueBooking.id);
-          processNextBooking();
-      }
-  };
-
   // Determine if we are editing a booking
   // If selectedBooking is set, it's definitely a booking.
   // If selectedBill is set, it's definitely NOT a booking (even if it came from one).
   // If both are null, we rely on createModeRef.
-  const isBookingEditor = selectedBooking !== null || (!selectedBill && createModeRef.current === 'booking');
+  const isBookingEditor = !conversion && (selectedBooking !== null || (!selectedBill && createModeRef.current === 'booking'));
 
   const renderView = () => {
     switch (currentView) {
       case 'dashboard':
-        return <Dashboard bills={bills} onViewRevenueHistory={() => setCurrentView('revenue-calendar')} />;
+        return <>
+          <Dashboard bills={bills} businessZone={Boolean(cloud)} onAddBill={handleAddNewBill}
+            onViewRevenueHistory={() => setCurrentView('revenue-calendar')} />
+          <TodayBookings bookings={cloud?.todayBookings ?? bookings} onConvert={handleConvertToBill}
+            previews={cloud?.todayPreviews} onViewAll={day => {
+              setActiveListTab('bookings');
+              setTargetDate(day);
+              setCurrentView('list');
+            }} />
+        </>;
       case 'editor':
         return <BillEditor 
-            bill={selectedBill || selectedBooking} 
+            linkCustomers={Boolean(cloud)}
+            saving={cloud?.saving}
+            bill={conversionDraft || selectedBill || selectedBooking}
+            convertingBooking={Boolean(conversion)}
             onSave={onSaveItem} 
             onCancel={handleCancel} 
             services={services} 
@@ -485,18 +388,20 @@ const App: React.FC = () => {
         />;
       case 'services':
         return <ServiceManager 
+            saving={cloud?.saving}
             services={services} 
             addService={addService} 
             updateService={updateService} 
-            deleteService={deleteService}
+            deleteService={cloud ? (id, expected) => cloud.removeRecord('services', id, expected) : deleteService}
             categories={categories}
             addCategory={addCategory}
             updateCategory={updateCategory}
-            deleteCategory={deleteCategory}
+            deleteCategory={cloud ? cloud.removeCategory : deleteCategory}
             reorderCategories={reorderCategories}
         />;
       case 'customers':
         return <CustomerList 
+          linkCustomers={Boolean(cloud)}
           bills={bills} 
           customers={customers}
           onAddCustomer={addCustomer}
@@ -504,15 +409,27 @@ const App: React.FC = () => {
           onDeleteCustomer={handleFullCustomerDelete}
         />;
       case 'revenue-calendar':
-        return <RevenueCalendar bills={bills} onBack={() => setCurrentView('dashboard')} onSelectDate={(date) => { setTargetDate(date); setCurrentView('list'); }} />;
+        return <RevenueCalendar bills={bills} businessZone={Boolean(cloud)} onMonthChange={cloud?.setMonth}
+          onBack={() => setCurrentView('dashboard')} onSelectDate={(date) => {
+            setActiveListTab('bills');
+            setTargetDate(date);
+            setCurrentView('list');
+          }} />;
       case 'list':
       default:
         return <BillList 
+            serverRepository={cloud?.realtimeRepository}
+            serverRefresh={cloud?.refresh}
+            onReadError={cloud?.reportError}
+            onServerDelete={cloud?.removeRecord}
+            loadBill={cloud ? id => cloud.detail('bills', id) : undefined}
+            businessZone={Boolean(cloud)}
             bills={bills} 
             onEdit={handleEditBill} 
             onDelete={deleteBill} 
             onAddNew={handleAddNewBill}
-            shopName={shopName} 
+            shopName={shopName}
+            billTheme={billTheme}
             initialDate={targetDate}
             onClearTargetDate={() => setTargetDate(null)}
             
@@ -527,34 +444,15 @@ const App: React.FC = () => {
     }
   };
 
-  const NavItem: React.FC<{ view: View; label: string; icon: React.ReactNode }> = ({ view, label, icon }) => (
-    <button
-      onClick={() => setCurrentView(view)}
-      className={`flex flex-col items-center justify-center w-full p-1 transition-all duration-300 ${
-        currentView === view ? 'text-primary' : 'text-gray-400 hover:text-primary/70'
-      }`}
-    >
-      <div className={`p-1.5 rounded-2xl transition-all duration-300 ${currentView === view ? 'bg-pink-50 transform scale-105' : 'bg-transparent'}`}>
-        {icon}
-      </div>
-      <span className={`text-[10px] font-medium mt-1 transition-all ${currentView === view ? 'font-bold' : 'font-medium'}`}>{label}</span>
-    </button>
-  );
+  const activeDestination = currentView === 'revenue-calendar' ? 'dashboard'
+    : currentView === 'editor' ? 'list' : currentView;
 
   return (
-    <div className="min-h-screen font-sans text-text-main flex flex-col selection:bg-primary/20">
-      <input 
-        type="file" 
-        ref={fileInputRef} 
-        onChange={handleFileUpload}
-        accept=".json"
-        className="hidden"
-      />
-      
+    <div className="app-shell min-h-screen font-sans text-text-main selection:bg-primary/20">
       {/* Shop Name Edit Modal */}
       {isEditingShopName && (
-        <div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-          <div className="bg-white p-6 rounded-3xl shadow-floating w-full max-w-sm">
+        <div className="fixed inset-0 bg-overlay-soft/20 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
+          <div className="bg-surface p-6 rounded-3xl shadow-floating w-full max-w-sm">
             <h2 className="text-xl font-bold text-text-main mb-4">Đổi Tên Tiệm</h2>
             <form onSubmit={saveShopName} className="space-y-4">
               <div>
@@ -563,7 +461,7 @@ const App: React.FC = () => {
                   type="text" 
                   value={tempShopName}
                   onChange={(e) => setTempShopName(e.target.value)}
-                  className="w-full px-4 py-3 border border-gray-100 rounded-2xl focus:outline-none focus:ring-2 focus:ring-primary/50 bg-gray-50 text-text-main placeholder-gray-400"
+                  className="w-full px-4 py-3 border border-control rounded-2xl focus:outline-none focus:ring-2 focus:ring-primary/50 bg-background text-text-main placeholder-muted-strong"
                   placeholder="Nhập tên tiệm của bạn"
                   autoFocus
                 />
@@ -572,13 +470,13 @@ const App: React.FC = () => {
                 <button 
                   type="button" 
                   onClick={() => setIsEditingShopName(false)}
-                  className="px-5 py-2.5 text-sm font-semibold text-text-main bg-gray-100 rounded-2xl hover:bg-gray-200 transition-colors"
+                  className="ui-button ui-button--secondary"
                 >
                   Hủy
                 </button>
                 <button 
                   type="submit" 
-                  className="px-5 py-2.5 text-sm font-semibold text-white bg-primary rounded-2xl hover:bg-primary-hover shadow-lg shadow-primary/30 transition-all"
+                  className="ui-button ui-button--primary"
                 >
                   Lưu
                 </button>
@@ -590,8 +488,8 @@ const App: React.FC = () => {
 
       {/* Theme Selection Modal */}
       {isThemeModalOpen && (
-        <div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-          <div className="bg-white p-6 rounded-3xl shadow-floating w-full max-w-sm">
+        <div className="fixed inset-0 bg-overlay-soft/20 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
+          <div className="bg-surface p-6 rounded-3xl shadow-floating w-full max-w-sm">
              <h2 className="text-xl font-bold text-text-main mb-4">Chọn Giao Diện Hóa Đơn</h2>
              <div className="grid grid-cols-1 gap-3">
                {themes.map(theme => (
@@ -599,7 +497,7 @@ const App: React.FC = () => {
                    key={theme.id}
                    onClick={() => handleSelectTheme(theme.id)}
                    className={`flex items-center p-3 rounded-2xl border-2 transition-all ${
-                     billTheme === theme.id ? 'border-primary bg-pink-50' : 'border-transparent hover:bg-gray-50'
+                     billTheme === theme.id ? 'border-primary bg-selected' : 'border-transparent hover:bg-background'
                    }`}
                  >
                    <div className={`w-8 h-8 rounded-full border ${theme.color} mr-3 shadow-sm`}></div>
@@ -612,7 +510,7 @@ const App: React.FC = () => {
              <div className="mt-6 text-right">
                 <button 
                   onClick={() => setIsThemeModalOpen(false)}
-                  className="px-5 py-2.5 text-sm font-semibold text-text-main bg-gray-100 rounded-2xl hover:bg-gray-200 transition-colors"
+                  className="ui-button ui-button--secondary"
                 >
                   Đóng
                 </button>
@@ -621,201 +519,134 @@ const App: React.FC = () => {
         </div>
       )}
 
-      {/* Booking Due Notification Popup */}
-      {currentDueBooking && !showDeleteConfirmForDue && (
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[110] p-4 animate-in fade-in duration-300">
-              <div className="bg-white p-6 rounded-3xl shadow-floating w-full max-w-sm border-2 border-primary/20 relative">
-                  <div className="absolute -top-10 left-1/2 transform -translate-x-1/2 w-20 h-20 bg-white rounded-full p-2 shadow-lg">
-                      <div className="w-full h-full bg-pink-100 rounded-full flex items-center justify-center animate-bounce-short">
-                          <BellIcon className="w-8 h-8 text-primary" />
-                      </div>
-                  </div>
-                  
-                  <div className="mt-8 text-center">
-                      <h3 className="text-xl font-bold text-text-main">Nhắc Hẹn</h3>
-                      <p className="text-gray-500 mt-2 text-sm">
-                          Lịch hẹn của <strong className="text-primary text-base">{currentDueBooking.customerName}</strong>
-                      </p>
-                      <p className="font-semibold text-text-main text-lg mt-1">
-                          {formatSpecificDateTime(currentDueBooking.date)}
-                      </p>
-                      {dueBookingQueue.length > 1 && (
-                          <p className="text-xs text-gray-400 mt-2">
-                              (Còn {dueBookingQueue.length - 1} thông báo khác)
-                          </p>
-                      )}
-                  </div>
-
-                  {!isSnoozeMode ? (
-                      <div className="mt-8 flex flex-col gap-3">
-                          <button 
-                              onClick={confirmDueBooking}
-                              className="w-full py-3 bg-primary text-white rounded-2xl font-bold hover:bg-primary-hover shadow-lg shadow-primary/30 flex items-center justify-center gap-2"
-                          >
-                              <ArrowRightOnRectangleIcon className="w-5 h-5"/>
-                              Chuyển sang hóa đơn
-                          </button>
-                          <button 
-                              onClick={openSnoozeOptions}
-                              className="w-full py-3 bg-white border-2 border-gray-100 text-text-main rounded-2xl font-bold hover:bg-gray-50 flex items-center justify-center gap-2"
-                          >
-                              <CheckIcon className="w-5 h-5 text-gray-400"/>
-                              Giữ lịch hẹn
-                          </button>
-                          <button 
-                              onClick={() => setShowDeleteConfirmForDue(true)}
-                              className="w-full py-3 bg-white text-red-500 rounded-2xl font-bold hover:bg-red-50 flex items-center justify-center gap-2"
-                          >
-                              <TrashIcon className="w-5 h-5"/>
-                              Xóa lịch hẹn
-                          </button>
-                      </div>
-                  ) : (
-                      <div className="mt-6">
-                           <p className="text-center text-sm font-semibold text-text-light mb-3">Chờ thêm:</p>
-                           <div className="grid grid-cols-2 gap-3 mb-6">
-                               {[5, 10, 15, 30].map(mins => (
-                                   <button
-                                      key={mins}
-                                      onClick={() => setSnoozeDuration(mins)}
-                                      className={`py-2 rounded-xl border-2 font-bold transition-all ${snoozeDuration === mins ? 'border-primary bg-pink-50 text-primary' : 'border-gray-100 bg-white text-gray-500 hover:bg-gray-50'}`}
-                                   >
-                                       {mins} phút
-                                   </button>
-                               ))}
-                           </div>
-                           <div className="flex gap-3">
-                                <button 
-                                    onClick={cancelSnooze}
-                                    className="flex-1 py-3 bg-gray-100 text-text-main rounded-2xl font-bold hover:bg-gray-200"
-                                >
-                                    Hủy
-                                </button>
-                                <button 
-                                    onClick={confirmSnooze}
-                                    disabled={!snoozeDuration}
-                                    className={`flex-1 py-3 rounded-2xl font-bold text-white transition-all shadow-lg ${snoozeDuration ? 'bg-primary hover:bg-primary-hover shadow-primary/30' : 'bg-gray-300 cursor-not-allowed'}`}
-                                >
-                                    Xác nhận
-                                </button>
-                           </div>
-                      </div>
-                  )}
-              </div>
-          </div>
-      )}
-
-      {/* Delete Confirmation for Notification */}
-      {showDeleteConfirmForDue && (
-           <div className="fixed inset-0 bg-black/60 z-[120] flex items-center justify-center p-4">
-                <div className="bg-white w-full max-w-sm rounded-3xl shadow-floating p-6">
-                    <h3 className="text-xl font-bold text-text-main mb-2">Xác nhận xóa</h3>
-                    <p className="text-text-light mb-6">
-                        Bạn có chắc chắn muốn xóa lịch hẹn này không?
-                    </p>
-                    <div className="flex justify-end gap-3">
-                        <button 
-                            onClick={() => setShowDeleteConfirmForDue(false)} 
-                            className="px-5 py-2.5 bg-gray-100 text-text-main rounded-2xl font-bold hover:bg-gray-200 transition-colors"
-                        >
-                            Hủy
-                        </button>
-                        <button 
-                            onClick={deleteDueBooking} 
-                            className="px-5 py-2.5 bg-red-500 text-white rounded-2xl font-bold hover:bg-red-600 transition-colors shadow-lg shadow-red-500/30"
-                        >
-                            Xóa
-                        </button>
-                    </div>
-                </div>
-            </div>
-      )}
-
-      {/* Spacer to prevent content overlap with fixed header */}
-      <div className="h-20 sm:h-24 w-full bg-transparent"></div>
-
-      <header className={`px-4 sm:px-6 py-4 fixed top-0 left-0 right-0 z-40 transition-transform duration-300 ${isNavVisible ? 'translate-y-0' : '-translate-y-full'}`}>
-        <div className="bg-white/70 backdrop-blur-lg border border-white/40 shadow-card rounded-3xl px-5 py-3 max-w-7xl mx-auto flex justify-between items-center">
-            <button 
-                onClick={openShopNameEditor}
-                className="group flex items-center gap-3 text-xl sm:text-2xl font-bold text-text-main transition-colors focus:outline-none truncate max-w-[200px]"
-                title="Nhấp để đổi tên"
-            >
-              <span className="truncate tracking-tight">{shopName}</span>
+      <aside ref={mobileNavigation.navigation} className={currentView === 'editor' ? 'app-navigation app-navigation--editing' : 'app-navigation'}>
+        <button type="button" onClick={openShopNameEditor} className="app-rail-brand" title="Đổi tên tiệm">
+          <BrandLogo size={96} />
+          {shopName !== 'Nail Spa' && <span className="mt-2 block break-words">{shopName}</span>}
+        </button>
+        <nav aria-label="Điều hướng chính" className="app-destinations"
+          style={{ '--active-destination': workspaceNavigation.findIndex(({ view }) => view === activeDestination) } as React.CSSProperties}>
+          {workspaceNavigation.map(({ view, label, Icon }) => (
+            <button key={view} type="button" onClick={() => { setConversion(null); setCurrentView(view); }}
+              aria-current={activeDestination === view ? 'page' : undefined} className="app-destination">
+              <Icon className="h-[1.375rem] w-[1.375rem] shrink-0" weight={activeDestination === view ? 'fill' : 'regular'} aria-hidden="true" />
+              <span>{label}</span>
             </button>
-            
-            <div className="flex items-center gap-4">
-              <div ref={settingsMenuRef} className="relative">
-                <button 
-                  onClick={() => setIsSettingsMenuOpen(prev => !prev)}
-                  className="p-2.5 rounded-full text-text-light hover:text-primary hover:bg-pink-50 transition-all"
-                  aria-label="Cài đặt"
-                  title="Cài đặt"
-                >
-                  <Cog6ToothIcon className="w-6 h-6" />
-                </button>
-                {isSettingsMenuOpen && (
-                  <div className="absolute right-0 mt-3 w-64 bg-white rounded-3xl shadow-floating z-20 overflow-hidden ring-1 ring-black/5 animate-in fade-in slide-in-from-top-2 duration-200">
-                    <div className="p-2">
-                      <div className="px-3 py-2 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                        Dữ liệu
-                      </div>
-                      <button 
-                        onClick={handleDownloadData}
-                        className="w-full text-left flex items-center gap-3 px-3 py-2.5 text-sm text-text-main rounded-2xl hover:bg-gray-50 transition-colors"
-                      >
-                        <CloudArrowDownIcon className="w-5 h-5 text-primary" />
-                        <span>Sao lưu dữ liệu</span>
-                      </button>
-                      <button 
-                        onClick={handleTriggerUpload}
-                        className="w-full text-left flex items-center gap-3 px-3 py-2.5 text-sm text-text-main rounded-2xl hover:bg-gray-50 transition-colors"
-                      >
-                         <CloudArrowUpIcon className="w-5 h-5 text-primary" />
-                        <span>Khôi phục dữ liệu</span>
-                      </button>
-                      
-                      <div className="border-t border-gray-100 my-2"></div>
-                      
-                      <div className="px-3 py-2 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                        Giao diện
-                      </div>
-                      <button
-                        onClick={() => {
-                            setIsThemeModalOpen(true);
-                            setIsSettingsMenuOpen(false);
-                        }}
-                         className="w-full text-left flex items-center gap-3 px-3 py-2.5 text-sm text-text-main rounded-2xl hover:bg-gray-50 transition-colors"
-                      >
-                        <SwatchIcon className="w-5 h-5 text-primary" />
-                        <span>Mẫu Hóa Đơn</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-        </div>
-      </header>
-      
-      <main className="flex-grow p-4 sm:p-6 pb-28">
-        <div className="max-w-7xl mx-auto">
-         {renderView()}
-        </div>
-      </main>
+          ))}
+        </nav>
+      </aside>
 
-      <div className={`fixed bottom-0 left-0 right-0 z-50 pb-safe pointer-events-none flex justify-center transition-transform duration-300 ${isNavVisible ? 'translate-y-0' : 'translate-y-full'}`}>
-          <div className="p-4 w-full max-w-lg flex justify-center pointer-events-auto">
-             <div className="bg-white/60 backdrop-blur-xl border border-white/50 shadow-floating rounded-3xl px-6 py-2.5 w-full flex justify-between items-center">
-                <NavItem view="dashboard" label="Tổng Quan" icon={<HomeIcon className="w-6 h-6" />} />
-                <NavItem view="list" label="Hóa Đơn" icon={<ListBulletIcon className="w-6 h-6" />} />
-                <NavItem view="services" label="Dịch Vụ" icon={<TagIcon className="w-6 h-6" />} />
-                <NavItem view="customers" label="Khách Hàng" icon={<UsersIcon className="w-6 h-6" />} />
-             </div>
+      <div className="app-workspace">
+        <div className="app-toolbar">
+          <SeasonalHeader />
+          {!sessionLocked && (
+            <MobileAccount key={uid} uid={uid} account={account} buildId={appBuildId} onAccount={onOpenAccount}
+              onBackup={handleDownloadData} onTemplate={openBillTemplate} onRename={openShopNameEditor} />
+          )}
+          {usingDataEmulator && <span className="emulator-indicator ml-auto hidden lg:inline">Firebase Emulator</span>}
+          {(usingDataEmulator || (usingCloudData && !usingStaging && !usingProduction)) && <span className="staging-indicator ml-auto lg:hidden">DEV</span>}
+          {usingStaging && <span className="staging-indicator ml-auto" title="Firebase DEV">DEV</span>}
+          <div ref={settingsMenuRef} className="relative hidden lg:block">
+            <button
+              onClick={() => setIsSettingsMenuOpen(prev => !prev)}
+              className="app-settings-button flex min-h-11 items-center gap-2 rounded-full px-2.5 sm:px-3 text-sm font-semibold transition-colors"
+              aria-expanded={isSettingsMenuOpen}
+              aria-label="Cài đặt"
+              title="Cài đặt"
+            >
+              <Cog6ToothIcon className="h-5 w-5" />
+              <span>Cài đặt</span>
+            </button>
+            {isSettingsMenuOpen && (
+              <div className="app-toolbar-menu absolute right-0 mt-2 w-64 rounded-2xl z-20 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-200">
+                <div className="p-2">
+                  <div className="px-3 py-2 text-[10px] font-bold text-icon uppercase tracking-wider">
+                    Dữ liệu
+                  </div>
+                  <button
+                    onClick={handleDownloadData}
+                    className="w-full text-left ui-button ui-button--ghost ui-button--menu"
+                  >
+                    <CloudArrowDownIcon className="w-5 h-5 text-primary" />
+                    <span>Sao lưu dữ liệu</span>
+                  </button>
+
+                  <div className="border-t border-border my-2"></div>
+
+                  <div className="px-3 py-2 text-[10px] font-bold text-icon uppercase tracking-wider">
+                    Giao diện
+                  </div>
+                  <button
+                    onClick={openBillTemplate}
+                     className="w-full text-left ui-button ui-button--ghost ui-button--menu"
+                  >
+                    <SwatchIcon className="w-5 h-5 text-primary" />
+                    <span>Mẫu Hóa Đơn</span>
+                  </button>
+                  <div className="border-t border-border my-2"></div>
+                  <button
+                    onClick={() => {
+                      setIsSettingsMenuOpen(false);
+                      onOpenAccount();
+                    }}
+                    className="w-full text-left ui-button ui-button--ghost ui-button--menu"
+                  >
+                    <UsersIcon className="w-5 h-5 text-primary" />
+                    <span>Tài khoản</span>
+                  </button>
+                  <p className="px-3 pt-2 pb-1 text-xs text-text-light">Phiên bản {appBuildId}</p>
+                </div>
+              </div>
+            )}
           </div>
+        </div>
+
+        <main ref={mobileNavigation.content} className={currentView === 'editor' ? 'app-main app-main--editing' : 'app-main'}
+          aria-busy={cloud?.loading || cloud?.viewLoading || cloud?.saving || undefined}>
+          {cloud && (cloud.loading || cloud.viewLoading || cloud.checkingConnection || cloud.saving
+            || cloud.error || cloud.saved || cloud.offline || cloud.outcomeUnknown) && (
+            <div className={`mb-4 rounded-xl border border-border px-4 py-3 text-sm ${
+              cloud.saving ? 'bg-info-surface text-info' : cloud.saved ? 'bg-success-surface text-success'
+                : cloud.error && cloud.writeError !== 'unavailable' ? 'bg-error-surface text-error'
+                : cloud.offline || cloud.outcomeUnknown || cloud.writeError === 'unavailable' ? 'bg-warning-surface text-warning'
+                : 'bg-info-surface text-info'
+            }`}>
+              {cloud.saving ? <span role="status">Đang lưu…</span> : cloud.saved ? <span role="status">Đã lưu.</span> : cloud.error ? (
+                <span role="alert">{cloud.writeError === 'unavailable' ? 'Mất kết nối Firebase. Thay đổi chưa lưu.' : cloud.error}</span>
+              ) : (
+                <span role="status">{cloud.offline ? cloud.viewLoading || !cloud.ready
+                    ? 'Mất kết nối. Cần có mạng để tải phần dữ liệu còn thiếu.'
+                    : 'Mất kết nối. Đang xem dữ liệu đã tải.'
+                  : cloud.checkingConnection ? 'Đang kiểm tra kết nối…'
+                  : cloud.loading || cloud.viewLoading ? 'Đang tải dữ liệu…' : 'Có lượt lưu chưa rõ kết quả.'}</span>
+              )}
+              {cloud.outcomeUnknown && <button type="button" disabled={cloud.loading || cloud.saving}
+                onClick={() => void cloud.retryUnknown()} className="ml-2 font-semibold text-primary">Đối chiếu và thử lại</button>}
+              {cloud.inspectConflict && !cloud.conflictPreview && <button type="button" disabled={cloud.loading || cloud.saving}
+                onClick={() => void cloud.inspectConflict?.()} className="ml-2 font-semibold text-primary">Xem bản trên máy chủ</button>}
+              {!cloud.outcomeUnknown && !cloud.inspectConflict && (cloud.error || cloud.offline) && <button type="button" disabled={cloud.loading || cloud.saving}
+                onClick={() => void cloud.reload()} className="ml-2 font-semibold text-primary">Tải lại dữ liệu</button>}
+              {cloud.conflictPreview && <section aria-label="Dữ liệu trên máy chủ" className="mt-2 max-h-48 max-w-sm overflow-auto border-t pt-2">
+                <p className="font-semibold">Dữ liệu trên máy chủ</p>
+                {cloud.conflictPreview.map((line, index) => <p key={index} className="break-words">{line}</p>)}
+                <p className="mt-2 text-muted-strong">Bản nháp vẫn còn. Mở bản mới nhất để áp dụng lại thay đổi.</p>
+                <button type="button" onClick={cloud.closeConflictPreview} className="mt-1 font-semibold text-primary">Đóng</button>
+              </section>}
+            </div>
+          )}
+          <div data-workspace-view={currentView} className={cloud?.viewLoading ? 'invisible' : undefined}>
+            {(!cloud || cloud.ready) && renderView()}
+          </div>
+        </main>
       </div>
     </div>
   );
 };
 
-export default App;
+export default function App(props: AppProps) {
+  if (!__NAIL_PROD_BUILD__ && !usingCloudData) return <LocalApp {...props} />;
+  if (!CloudApp) throw new Error('Bản build thiếu workspace Firestore.');
+  return <React.Suspense fallback={<ManicureLoading message="Đang tải dữ liệu…" />}>
+    <CloudApp {...props} />
+  </React.Suspense>;
+}

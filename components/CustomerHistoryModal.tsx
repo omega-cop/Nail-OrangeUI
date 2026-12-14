@@ -18,7 +18,7 @@ interface CustomerHistoryModalProps {
 
 const CustomerHistoryModal: React.FC<CustomerHistoryModalProps> = ({ customer, onClose }) => {
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-60 flex justify-center items-center z-50 p-4" onClick={onClose}>
+    <div className="fixed inset-0 bg-overlay bg-opacity-60 flex justify-center items-center z-50 p-4" onClick={onClose}>
       <div className="bg-surface rounded-lg shadow-2xl w-full max-w-md" onClick={(e) => e.stopPropagation()}>
         <div className="p-6">
           <h2 className="text-xl font-bold text-text-main mb-1">Lịch Sử Ghé Thăm</h2>
@@ -34,7 +34,7 @@ const CustomerHistoryModal: React.FC<CustomerHistoryModalProps> = ({ customer, o
           </ul>
         </div>
         <div className="p-4 bg-secondary flex justify-end border-t border-border">
-            <button onClick={onClose} className="px-6 py-2 bg-white border border-border text-text-main rounded-lg hover:bg-gray-100 transition-colors font-semibold">Đóng</button>
+            <button onClick={onClose} className="px-6 py-2 bg-surface border border-border text-text-main rounded-lg hover:bg-secondary-hover active:bg-secondary-pressed transition-colors font-semibold">Đóng</button>
         </div>
       </div>
     </div>

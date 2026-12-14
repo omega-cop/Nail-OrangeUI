@@ -1,0 +1,8 @@
+# PWA, Safari và hiệu năng
+
+- Kiểm tra Chrome desktop và WebKit mobile bằng browser tool khi có. Với task chạm kính, safe area, focus, bàn phím hoặc app shell, kiểm tra thêm Safari và Home Screen PWA trên iPhone thật khi có thiết bị. Báo cáo tách từng môi trường.
+- Đặt nền solid fallback trước `@supports`. Khi bật kính, dùng `backdrop-filter` cùng `-webkit-backdrop-filter`. Giữ vùng blur nhỏ, số layer ít và độ đậm đủ khi cuộn. Khi điều hướng nổi, kiểm tra home indicator, `env(safe-area-inset-*)`, bàn phím và scroll của nội dung. [Liquid Glass](liquid-glass.md) · [Layout responsive](layout-responsive.md)
+- Tận dụng CSS, React, Recharts, icon SVG và font local đang có. Ưu tiên transform/opacity và giới hạn kích thước vùng phải vẽ lại. Khi profiler hoặc kiểm thử cho thấy vấn đề, tìm state thay đổi dư và vùng render bị ảnh hưởng trước khi thêm memoization. Tránh thêm thư viện hiệu ứng cho một lớp trình bày nhỏ.
+- Kiểm tra app shell online, tải lại offline sau khi precache, font tiếng Việt và fallback khi ảnh/asset chưa sẵn sàng nếu task tác động shell. Dùng CSS/WOFF2 build nội bộ và giữ các lớp Tailwind mà bundler có thể quét.
+- Dùng origin thử Emulator theo [hướng dẫn nghiệm thu iPhone](../../../../docs/IPHONE_PWA_TEST.md). Dùng dữ liệu giả. Với task chỉ đổi UI, giữ ranh giới của `lib/pwaUpdate.ts`, `lib/pwa-update-worker.js` và cấu hình cache trong [vite.config.ts](../../../../vite.config.ts).
+- DB-07 giữ bản app hiện tại khi còn bản nháp, lượt ghi, xung đột hoặc kết quả chưa rõ. Giữ hành vi foreground/reconnect, phối hợp nhiều cửa sổ, build ID trong Cài đặt và phản hồi cập nhật. Khi bản UI mới chưa xuất hiện, so sánh build ID, origin và Safari với Standalone bằng quy trình hiện có. Giữ storage, phiên và dữ liệu thử.

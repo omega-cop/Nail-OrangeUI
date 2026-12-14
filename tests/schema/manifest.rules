@@ -1,0 +1,146 @@
+rules_version = '2';
+
+// Emulator proof only. This file is not referenced by firebase.json.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid && request.auth.token.email_verified == true;
+    }
+
+    function id(value) {
+      return value is string && value.matches('^[-A-Za-z0-9_.:]{1,128}$');
+    }
+
+    function label(value) {
+      return value is string && value.size() <= 160 && value.matches('(?s).*\\S.*');
+    }
+
+    function money(value) {
+      return value is number && value >= 0 && value <= 1000000000000;
+    }
+
+    function draftPath(uid, draftId) {
+      return /databases/$(database)/documents/users/$(uid)/schemaDrafts/$(draftId);
+    }
+
+    function entryPath(uid, draftId, entryId) {
+      return /databases/$(database)/documents/users/$(uid)/schemaDrafts/$(draftId)/entries/$(entryId);
+    }
+
+    function targetPath(uid, kind, targetId) {
+      return /databases/$(database)/documents/users/$(uid)/schemaRecords/$(kind + '_' + targetId);
+    }
+
+    function initialDraft(draft) {
+      let keys = ['kind', 'targetId', 'expectedCount', 'count', 'lastId', 'subtotal', 'sealed', 'updatedAt'];
+      return draft.keys().hasOnly(keys) && draft.keys().hasAll(keys)
+        && draft.kind in ['bill', 'booking', 'variants', 'categoryOrder'] && id(draft.targetId)
+        && draft.expectedCount is int && draft.expectedCount >= (draft.kind == 'categoryOrder' ? 0 : 1)
+        && draft.count == 0 && draft.lastId == '' && draft.subtotal == 0
+        && draft.sealed == false && draft.updatedAt == request.time;
+    }
+
+    function salesEntry(data) {
+      let keys = ['position', 'name', 'serviceId', 'price', 'quantity', 'variantName'];
+      return data.keys().hasOnly(keys)
+        && label(data.name) && id(data.serviceId) && money(data.price)
+        && data.quantity is int && data.quantity >= 1 && data.quantity <= 1000
+        && (!('variantName' in data) || label(data.variantName));
+    }
+
+    function validEntry(uid, kind, entryId, data) {
+      return kind == 'bill' || kind == 'booking' ? salesEntry(data)
+        : kind == 'variants' ? data.keys().hasOnly(['position', 'name', 'price'])
+          && label(data.name) && money(data.price)
+        : kind == 'categoryOrder' && data.keys().hasOnly(['position'])
+          && exists(/databases/$(database)/documents/users/$(uid)/schemaCategories/$(entryId));
+    }
+
+    function append(uid, draftId, previous, next) {
+      let row = entryPath(uid, draftId, next.lastId);
+      let entry = getAfter(row).data;
+      return next.diff(previous).affectedKeys().hasOnly(['count', 'lastId', 'subtotal', 'updatedAt'])
+        && id(next.lastId) && !exists(row)
+        && next.count == previous.count + 1 && next.count <= previous.expectedCount
+        && entry.position == previous.count
+        && next.subtotal == previous.subtotal + entry.get('price', 0);
+    }
+
+    function seal(uid, draftId, previous, next) {
+      let header = targetPath(uid, next.kind, next.targetId);
+      return next.diff(previous).affectedKeys().hasOnly(['sealed', 'updatedAt'])
+        && next.sealed == true && previous.count == previous.expectedCount
+        && getAfter(header).data.draftId == draftId;
+    }
+
+    function bindsNewDraft(uid, header) {
+      let path = draftPath(uid, header.draftId);
+      let previous = get(path).data;
+      let draft = getAfter(path).data;
+      return previous.sealed == false && draft.sealed == true && draft.count == draft.expectedCount
+        && draft.kind == header.kind && draft.targetId == header.targetId && header.subtotal == draft.subtotal;
+    }
+
+    function matchesConversion(uid, header) {
+      let source = targetPath(uid, 'booking', header.sourceBookingId);
+      let booking = get(source).data;
+      return header.kind == 'bill' && header.targetId == 'booking_' + header.sourceBookingId
+        && booking.kind == 'booking' && !existsAfter(source)
+        && header.draftId == booking.draftId && header.subtotal == booking.subtotal;
+    }
+
+    match /users/{uid}/schemaCategories/{categoryId} {
+      allow get, list: if owner(uid);
+      allow create: if owner(uid) && id(categoryId)
+        && request.resource.data.keys().hasOnly(['name']) && label(request.resource.data.name);
+    }
+
+    match /users/{uid}/schemaDrafts/{draftId} {
+      allow get, list: if owner(uid);
+      allow create: if owner(uid) && id(draftId) && initialDraft(request.resource.data);
+      allow update: if owner(uid) && resource.data.sealed == false
+        && request.resource.data.updatedAt == request.time
+        && (request.resource.data.sealed == true
+          ? seal(uid, draftId, resource.data, request.resource.data)
+          : append(uid, draftId, resource.data, request.resource.data));
+
+      match /entries/{entryId} {
+        allow get, list: if owner(uid);
+        allow create: if owner(uid) && id(entryId) && advancesDraft();
+        function advancesDraft() {
+          let path = draftPath(uid, draftId);
+          let previous = get(path).data;
+          let next = getAfter(path).data;
+          return previous.sealed == false && next.sealed == false
+            && next.count == previous.count + 1 && next.lastId == entryId
+            && request.resource.data.position is int && request.resource.data.position == previous.count
+            && validEntry(uid, previous.kind, entryId, request.resource.data);
+        }
+      }
+    }
+
+    match /users/{uid}/schemaRecords/{recordId} {
+      allow get, list: if owner(uid);
+      allow create: if owner(uid) && validHeader();
+
+      function validHeader() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['kind', 'targetId', 'draftId', 'subtotal', 'sourceBookingId', 'updatedAt'])
+          && data.kind in ['bill', 'booking', 'variants', 'categoryOrder']
+          && id(data.draftId) && id(data.targetId) && recordId == data.kind + '_' + data.targetId
+          && data.updatedAt == request.time
+          && ('sourceBookingId' in data
+            ? id(data.sourceBookingId) && matchesConversion(uid, data)
+            : bindsNewDraft(uid, data));
+      }
+
+      allow delete: if owner(uid) && resource.data.kind == 'booking' && convertsToBill();
+      function convertsToBill() {
+        let bill = targetPath(uid, 'bill', 'booking_' + resource.data.targetId);
+        let next = getAfter(bill).data;
+        return !exists(bill) && next.kind == 'bill' && next.sourceBookingId == resource.data.targetId
+          && next.draftId == resource.data.draftId && next.subtotal == resource.data.subtotal;
+      }
+    }
+  }
+}
