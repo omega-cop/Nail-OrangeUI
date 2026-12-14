@@ -242,6 +242,21 @@ input, select, textarea {
 
 .app-navigation--editing, .app-rail-brand { display: none; }
 
+@media (max-width: 1023px) {
+    .app-navigation {
+        transition: transform 300ms cubic-bezier(.22, 1, .36, 1);
+    }
+
+    .app-navigation[data-scroll-hidden] {
+        transform: translateY(calc(100% + env(safe-area-inset-bottom, 0px) + 2rem));
+        pointer-events: none;
+    }
+}
+
+@media (max-width: 1023px) and (prefers-reduced-motion: reduce) {
+    .app-navigation { transition: none; }
+}
+
 .app-destinations {
     position: relative;
     isolation: isolate;

@@ -28,6 +28,7 @@ import { observedVersion } from './lib/data/observedVersion';
 import type { Revision } from './lib/data/firestoreRepositoryV2';
 import { useSessionDraft } from './hooks/useSessionDraft';
 import { appBuildId } from './lib/pwaUpdate';
+import { useMobileNavigation } from './hooks/useMobileNavigation';
 
 const workspaceNavigation = [
   { view: 'dashboard', label: 'Tổng quan', Icon: HouseIcon },
@@ -94,6 +95,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 
   // Persist Tab Selection in BillList
   const [activeListTab, setActiveListTab] = useState<'bills' | 'bookings'>('bills');
+  const mobileNavigation = useMobileNavigation(currentView, activeListTab);
 
   const settingsMenuRef = useRef<HTMLDivElement>(null);
   const createModeRef = useRef<'bill' | 'booking'>('bill');
@@ -517,7 +519,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
         </div>
       )}
 
-      <aside className={currentView === 'editor' ? 'app-navigation app-navigation--editing' : 'app-navigation'}>
+      <aside ref={mobileNavigation.navigation} className={currentView === 'editor' ? 'app-navigation app-navigation--editing' : 'app-navigation'}>
         <button type="button" onClick={openShopNameEditor} className="app-rail-brand" title="Đổi tên tiệm">
           <BrandLogo size={96} />
           {shopName !== 'Nail Spa' && <span className="mt-2 block break-words">{shopName}</span>}
@@ -599,7 +601,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
           </div>
         </div>
 
-        <main className={currentView === 'editor' ? 'app-main app-main--editing' : 'app-main'}
+        <main ref={mobileNavigation.content} className={currentView === 'editor' ? 'app-main app-main--editing' : 'app-main'}
           aria-busy={cloud?.loading || cloud?.viewLoading || cloud?.saving || undefined}>
           {cloud && (cloud.loading || cloud.viewLoading || cloud.checkingConnection || cloud.saving
             || cloud.error || cloud.saved || cloud.offline || cloud.outcomeUnknown) && (
