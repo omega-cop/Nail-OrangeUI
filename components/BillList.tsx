@@ -2,12 +2,13 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import type { Bill, Booking, ServiceItem } from '../types';
 import type { ActionResult } from '../hooks/useCloudWorkspace';
-import { businessDate } from '../lib/data/businessDates';
+import { businessDate, businessTime } from '../lib/data/businessDates';
 import { observedVersion, withObservedVersion } from '../lib/data/observedVersion';
 import type { FirestoreV2Repository, Revision, SaleGroup } from '../lib/data/firestoreRepositoryV2';
 import { usePagedSales } from '../hooks/usePagedSales';
-import { PencilIcon, TrashIcon, PlusIcon, MagnifyingGlassIcon, CalendarDaysIcon, XMarkIcon, ArrowUpIcon } from './icons';
-import { formatCurrency, formatDateTime, getBillDateCategory } from '../utils/dateUtils';
+import { PencilIcon, TrashIcon, PlusIcon, MagnifyingGlassIcon, CalendarDaysIcon, XMarkIcon, ArrowUpIcon, ChevronDownIcon } from './icons';
+import { formatCurrency } from '../utils/dateUtils';
+import { NoteIcon } from '@phosphor-icons/react/dist/csr/Note';
 import BillViewModal from './BillViewModal';
 
 interface BillListProps {
@@ -111,15 +112,12 @@ const BookingProgress: React.FC<{ targetDate: string, createdAt?: string }> = ({
     );
 };
 
-const formatBookingDateTime = (isoString: string): string => {
-    const date = new Date(isoString);
-    const hours = String(date.getHours()).padStart(2, '0');
-    const minutes = String(date.getMinutes()).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const year = date.getFullYear();
-    return `${hours}:${minutes}, ${day}/${month}/${year}`;
-};
+const localDay = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const localTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+function saleDay(date: string, businessZone: boolean) {
+  return businessZone ? businessDate(date).split('-').reverse().join('/') : localDay.format(new Date(date));
+}
 
 const BillList: React.FC<BillListProps> = ({ 
     bills, onEdit, onDelete, onAddNew, shopName, billTheme, initialDate, onClearTargetDate,
@@ -274,40 +272,26 @@ const BillList: React.FC<BillListProps> = ({
   
   const hasMore = serverRepository ? remote.more : visibleCount < currentList.length;
 
-  // --- Grouping Logic for Bills ---
-  const groupedBills = useMemo(() => {
-    return (visibleItems as Bill[]).reduce((acc, bill) => {
-        const category = getBillDateCategory(bill.date);
-        if (!acc[category]) {
-            acc[category] = [];
-        }
-        acc[category].push(bill);
-        return acc;
-    }, {} as Record<string, Bill[]>);
-  }, [visibleItems]);
+  const groups = useMemo(() => {
+    const result = new Map<string, Booking[]>();
+    for (const row of visibleItems) {
+      const day = saleDay(row.date, businessZone);
+      const rows = result.get(day);
+      if (rows) rows.push(row);
+      else result.set(day, [row]);
+    }
+    return result;
+  }, [visibleItems, businessZone]);
 
-  // --- Grouping Logic for Bookings ---
-  const groupedBookings = useMemo(() => {
-      const today = new Date();
-      today.setHours(0,0,0,0);
-      const tomorrow = new Date(today);
-      tomorrow.setDate(today.getDate() + 1);
-
-      return (visibleItems as Booking[]).reduce((acc, booking) => {
-          const bDate = new Date(booking.date);
-          bDate.setHours(0,0,0,0);
-          
-          let category = '';
-          if (bDate.getTime() === today.getTime()) category = 'Hôm nay';
-          else if (bDate.getTime() === tomorrow.getTime()) category = 'Ngày mai';
-          else category = `${bDate.getDate()}/${bDate.getMonth() + 1}/${bDate.getFullYear()}`;
-
-          if (!acc[category]) acc[category] = [];
-          acc[category].push(booking);
-          return acc;
-      }, {} as Record<string, Booking[]>);
-  }, [visibleItems]);
-
+  const counts = useMemo(() => {
+    if (serverRepository && (remote.more || remote.loading)) return null;
+    const result = new Map<string, number>();
+    for (const row of serverRepository ? visibleItems : currentList) {
+      const day = saleDay(row.date, businessZone);
+      result.set(day, (result.get(day) ?? 0) + 1);
+    }
+    return result;
+  }, [serverRepository, remote.more, remote.loading, visibleItems, currentList, businessZone]);
 
   // Intersection Observer for Infinite Scroll
   useEffect(() => {
@@ -337,7 +321,7 @@ const BillList: React.FC<BillListProps> = ({
 
   const isBookingTab = activeTab === 'bookings';
   const saleLabel = isBookingTab ? 'lịch hẹn' : 'hóa đơn';
-  const categories = Object.keys(isBookingTab ? groupedBookings : groupedBills);
+
 
   return (
     <div className="sales-list space-y-5">
@@ -366,111 +350,137 @@ const BillList: React.FC<BillListProps> = ({
         </button>
       </div>
 
-      <div className="flex flex-wrap items-end gap-2 sm:gap-3">
-        <label className="flex min-w-[8rem] flex-1 flex-col gap-1">
-          <span className="text-xs font-semibold text-muted-strong">Tìm khách</span>
-          <span className="relative">
-            <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-icon" aria-hidden="true" />
-            <input type="search" placeholder="Tên khách" value={searchTerm} onChange={e => setSearchTerm(e.target.value)}
-              className="min-h-11 w-full field-edge rounded-lg bg-surface pl-10 pr-3 text-base placeholder:text-muted-strong" />
+      <div className="sales-filters">
+        <label className="min-w-0">
+          <span className="mb-1 block text-xs font-semibold text-muted-strong">Tìm khách</span>
+          <span className="relative block">
+            <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-icon" aria-hidden="true" />
+            <input type="search" placeholder="Tên khách" value={searchTerm} onChange={event => setSearchTerm(event.target.value)}
+              className="min-h-11 w-full rounded-xl bg-secondary/60 pl-9 pr-2 text-base placeholder:text-muted-strong" />
           </span>
         </label>
-          <div className="w-[8.25rem] sm:w-44">
-            <label htmlFor="invoice-date-filter" className="mb-1 block text-xs font-semibold text-muted-strong">Ngày hóa đơn</label>
-            <div className="relative flex min-h-11 items-center justify-between gap-1 rounded-lg bg-surface px-2.5 text-sm field-edge focus-within:outline focus-within:outline-2 focus-within:outline-focus">
-              <span aria-hidden="true">{filterDate ? filterDate.split('-').reverse().join('/') : 'Tất cả ngày'}</span>
-              <CalendarDaysIcon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              <input id="invoice-date-filter" type="date" value={filterDate} onChange={handleDateChange}
-                onClick={event => event.currentTarget.showPicker?.()}
-                className="absolute inset-0 w-full cursor-pointer opacity-0" />
-            </div>
+        <div className="min-w-0">
+          <label htmlFor="sales-date-filter" className="mb-1 block text-xs font-semibold text-muted-strong">
+            {isBookingTab ? 'Ngày hẹn' : 'Ngày hóa đơn'}
+          </label>
+          <div className="relative flex min-h-11 items-center gap-2 rounded-xl bg-secondary/60 px-2.5 text-sm focus-within:outline focus-within:outline-2 focus-within:outline-focus">
+            <CalendarDaysIcon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <span aria-hidden="true">{filterDate ? filterDate.split('-').reverse().join('/') : 'Tất cả ngày'}</span>
+            <input id="sales-date-filter" type="date" value={filterDate} onChange={handleDateChange}
+              className="sales-date-input absolute inset-0 h-full w-full cursor-pointer opacity-0" />
           </div>
+        </div>
         {filterDate && (
           <button type="button" onClick={handleClearDate}
-            className="min-h-11 flex items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-primary hover:bg-selected">
+            className="col-span-2 flex min-h-11 items-center gap-1.5 justify-self-end rounded-lg px-2 text-sm font-semibold text-primary hover:bg-selected">
             <XMarkIcon className="h-4 w-4" aria-hidden="true" /> Bỏ lọc ngày
           </button>
         )}
       </div>
-      {categories.length > 0 ? (
+      {groups.size > 0 ? (
         <div className="space-y-6">
-          {categories.map(category => (
-            <div key={category}>
-              <h3 className="mb-2 text-sm font-semibold text-muted-strong">{category}</h3>
-              <div className="divide-y divide-divider border-t border-divider">
-                {(isBookingTab ? groupedBookings[category] : groupedBills[category]).map((row: Booking) => {
-                  const services = (previews.get(row.id) ?? row.items).map(item => item.name).join(', ');
-                  const name = <span className="block font-semibold leading-snug [overflow-wrap:anywhere]">{row.customerName}</span>;
-                  const amount = <span className="max-w-[34vw] text-right text-sm font-bold tabular-nums text-primary [overflow-wrap:anywhere] sm:text-base">{formatCurrency(row.total)}</span>;
+          {[...groups].map(([day, rows]) => (
+            <section key={day} aria-label={day}>
+              <h3 className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 px-1 text-sm font-bold">
+                {day}
+                {counts?.has(day) && <span className="text-xs font-semibold text-muted-strong">{counts.get(day)} {saleLabel}</span>}
+              </h3>
+              <ul className="divide-y divide-divider rounded-2xl bg-secondary/45">
+                {rows.map(row => {
+                  const items = previews.get(row.id) ?? row.items;
+                  const time = businessZone ? businessTime(row.date) : localTime.format(new Date(row.date));
+                  const name = <span className="block min-w-0 text-base font-semibold leading-snug [overflow-wrap:anywhere]">{row.customerName}</span>;
+                  const amount = <span className="sales-amount">{formatCurrency(row.total)}</span>;
                   const actionsOpen = openSaleActions === row.id;
+                  const remaining = items.length - 2;
 
                   return (
-                    <div key={row.id} className="sales-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 sm:gap-x-3">
+                    <li key={row.id} className="sales-row">
                       {isBookingTab ? (
-                        <div className="grid min-h-14 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 py-2.5">
-                          <div className="min-w-0">
-                            {name}
-                            <time dateTime={row.date} className="mt-1 block text-xs font-semibold text-muted-strong tabular-nums">
-                              {formatBookingDateTime(row.date)}
-                            </time>
-                            {services && <p className="mt-0.5 text-xs text-muted-strong [overflow-wrap:anywhere]">{services}</p>}
-                            {row.note && <p className="mt-0.5 text-xs italic text-muted-strong [overflow-wrap:anywhere]">{row.note}</p>}
-                          </div>
-                          <div className="flex flex-col items-end gap-1">
-                            {amount}
+                        <>
+                          <div className="col-start-1 row-start-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 self-center">
+                            <time dateTime={row.date} className="text-base font-bold tabular-nums text-primary">{time}</time>
                             <BookingProgress targetDate={row.date} createdAt={row.createdAt} />
                           </div>
-                        </div>
+                          <div className="col-span-2 min-w-0">
+                            {name}
+                            {items.length > 0 && (
+                              <p className="mt-1 text-[.8125rem] leading-snug text-muted-strong [overflow-wrap:anywhere]">
+                                {items.slice(0, 2).map(item => item.name).join(', ')}
+                                {remaining > 0 && <span className="ml-1 whitespace-nowrap font-semibold">+{remaining} dịch vụ</span>}
+                              </p>
+                            )}
+                            {(items.length > 0 || row.note) && (
+                              <details className="sales-booking-details">
+                                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg text-[.8125rem] font-semibold text-muted-strong">
+                                  {row.note && <><NoteIcon className="h-4 w-4" aria-hidden="true" /> Có ghi chú</>}
+                                  {row.note ? <span className="sr-only">Xem chi tiết lịch hẹn</span> : 'Xem chi tiết'}
+                                  <ChevronDownIcon className="h-4 w-4" aria-hidden="true" />
+                                </summary>
+                                <div className="mb-2 space-y-2 text-sm [overflow-wrap:anywhere]">
+                                  {items.length > 0 && <ul className="space-y-1">
+                                    {items.map(item => <li key={item.id}>{item.name} × {item.quantity}</li>)}
+                                  </ul>}
+                                  {row.note && <p className="whitespace-pre-wrap text-muted-strong">{row.note}</p>}
+                                </div>
+                              </details>
+                            )}
+                          </div>
+                          <div className="col-span-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                            {amount}
+                            {onConvertToBill && (
+                              <button type="button" onClick={() => { setOpenSaleActions(null); onConvertToBill(row); }}
+                                className="min-h-11 rounded-xl bg-surface px-3 text-left text-sm font-semibold text-primary hover:bg-selected">
+                                Chuyển sang hóa đơn
+                              </button>
+                            )}
+                          </div>
+                        </>
                       ) : (
                         <button type="button" onClick={() => void showBill(row)}
-                          className="grid min-h-14 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg py-2.5 text-left hover:text-primary">
-                          <span className="min-w-0">
-                            {name}
-                            <span className="sales-invoice-meta">
-                              <span>{formatDateTime(row.date).split(' ')[1]}</span>
-                              <span className="truncate">{services}</span>
-                            </span>
-                          </span>
+                          aria-label={'Xem hóa đơn của ' + row.customerName}
+                          className="sales-invoice-open col-start-1 row-start-1 min-h-11 rounded-lg text-left hover:text-primary">
+                          {name}
                           {amount}
+                          <span className="col-span-2 min-w-0">
+                            <time dateTime={row.date} className="block text-xs tabular-nums text-muted-strong">{time}</time>
+                            {items.length > 0 && <span className="mt-0.5 line-clamp-2 text-[.8125rem] leading-snug text-muted-strong [overflow-wrap:anywhere]">
+                              {items.map(item => item.name).join(', ')}
+                            </span>}
+                          </span>
                         </button>
                       )}
                       <button type="button" onClick={() => setOpenSaleActions(actionsOpen ? null : row.id)}
-                        aria-label={`Thao tác ${saleLabel} của ${row.customerName}`} aria-expanded={actionsOpen}
-                        className="workspace-action flex h-11 w-11 items-center justify-center gap-1 rounded-full text-muted-strong hover:bg-secondary">
+                        aria-label={'Thao tác ' + saleLabel + ' của ' + row.customerName} aria-expanded={actionsOpen}
+                        className="workspace-action col-start-2 row-start-1 flex h-11 w-11 items-center justify-center gap-1 rounded-full text-muted-strong hover:bg-secondary">
                         <span className="h-1 w-1 rounded-full bg-current" aria-hidden="true" />
                         <span className="h-1 w-1 rounded-full bg-current" aria-hidden="true" />
                         <span className="h-1 w-1 rounded-full bg-current" aria-hidden="true" />
                       </button>
                       {actionsOpen && (
-                        <div className="col-span-2 mb-2 flex flex-wrap justify-end gap-1 rounded-xl bg-secondary px-2">
+                        <div className="col-span-2 flex flex-wrap justify-end gap-1 rounded-xl bg-surface px-2">
                           <button type="button" onClick={() => {
                             setOpenSaleActions(null);
                             if (isBookingTab) onEditBooking?.(row);
                             else onEdit(row);
-                          }} className="min-h-11 flex items-center gap-2 rounded-lg px-3 text-sm font-semibold hover:bg-surface">
+                          }} className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold hover:bg-secondary">
                             <PencilIcon className="h-4 w-4" aria-hidden="true" /> Sửa {saleLabel}
                           </button>
-                          {isBookingTab && onConvertToBill && (
-                            <button type="button" className="min-h-11 rounded-lg px-3 text-sm font-semibold text-primary hover:bg-selected"
-                              onClick={() => { setOpenSaleActions(null); onConvertToBill(row); }}>
-                              Chuyển sang hóa đơn
-                            </button>
-                          )}
                           <button type="button" onClick={event => {
                             setOpenSaleActions(null);
                             handleDeleteClick(event, row, isBookingTab ? 'booking' : 'bill');
-                          }} className="min-h-11 flex items-center gap-2 rounded-lg px-3 text-sm font-semibold text-error hover:bg-error-surface">
+                          }} className="flex min-h-11 min-w-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-error hover:bg-error-surface">
                             <TrashIcon className="h-4 w-4" aria-hidden="true" /> Xóa
                           </button>
                         </div>
                       )}
-                    </div>
+                    </li>
                   );
                 })}
-              </div>
-            </div>
+              </ul>
+            </section>
           ))}
-          
+
           {/* Skeleton Loader / Observer Target */}
           <div ref={observerTarget} className="py-4 space-y-4">
              {(isLoadingMore || remote.loading) && (
@@ -486,9 +496,9 @@ const BillList: React.FC<BillListProps> = ({
           )}
         </div>
       ) : (
-        <div className="text-center py-20 px-6">
-          <div className="bg-surface w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 shadow-floating">
-            <MagnifyingGlassIcon className="w-10 h-10 text-primary-accent" />
+        <div className="text-center py-12 px-4">
+          <div className="bg-secondary h-11 w-11 rounded-full flex items-center justify-center mx-auto mb-3">
+            <MagnifyingGlassIcon className="h-5 w-5 text-primary" />
           </div>
           <p className="text-xl font-bold text-text-main">Không tìm thấy {activeTab === 'bills' ? 'hóa đơn' : 'lịch hẹn'}</p>
           <p className="text-text-light mt-2 max-w-xs mx-auto">
@@ -524,13 +534,13 @@ const BillList: React.FC<BillListProps> = ({
                 <div className="flex justify-end gap-3">
                     <button 
                         onClick={() => setDeleteConfirmId(null)} 
-                        className="px-5 py-2.5 bg-secondary text-text-main rounded-2xl font-bold hover:bg-secondary-hover transition-colors"
+                        className="min-h-11 px-5 py-2.5 bg-secondary text-text-main rounded-2xl font-bold hover:bg-secondary-hover transition-colors"
                     >
                         Hủy
                     </button>
                     <button 
                         onClick={confirmDelete} 
-                        className="px-5 py-2.5 bg-error text-on-primary rounded-2xl font-bold hover:bg-error-hover transition-colors shadow-lg shadow-error/30"
+                        className="min-h-11 px-5 py-2.5 bg-error text-on-primary rounded-2xl font-bold hover:bg-error-hover transition-colors shadow-lg shadow-error/30"
                     >
                         Xóa
                     </button>

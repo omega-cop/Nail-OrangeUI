@@ -339,6 +339,23 @@ input, select, textarea {
     box-shadow: 0 0 0 1px rgb(var(--color-on-shell) / .55), var(--shadow-card);
 }
 
+@media (max-width: 767px) {
+    .sales-create {
+        bottom: 0;
+        padding-block: .5rem calc(var(--app-bottom-space) + .125rem);
+        background: rgb(var(--color-shell));
+    }
+
+    .sales-create-button {
+        background: rgb(var(--color-on-shell));
+        color: rgb(var(--color-shell));
+        box-shadow: none;
+    }
+
+    .sales-create-button:is(:hover, :active) { background: rgb(var(--color-surface-secondary)); }
+    .sales-create-button:focus-visible { outline-color: rgb(var(--color-on-shell)); }
+}
+
 .sales-mode {
     display: inline-flex;
     gap: .125rem;
@@ -360,20 +377,52 @@ input, select, textarea {
     box-shadow: inset 0 0 0 1px rgb(var(--color-border));
 }
 
-.sales-row button { scroll-margin-block-end: calc(var(--app-bottom-space) + 3.5rem); }
-
-.sales-invoice-meta {
-    display: flex;
-    align-items: center;
-    gap: .375rem;
-    margin-top: .1875rem;
-    color: rgb(var(--color-text-muted-strong));
-    font-size: .75rem;
+.sales-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(6.75rem, max-content);
+    align-items: end;
+    gap: .5rem;
 }
 
-.sales-invoice-meta > :first-child { flex: none; }
-.sales-invoice-meta > :last-child:empty { display: none; }
-.sales-invoice-meta > :last-child:not(:empty)::before { content: '·'; margin-inline-end: .375rem; }
+.sales-date-input::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    cursor: pointer;
+}
+
+.sales-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 2.75rem;
+    align-items: start;
+    column-gap: .375rem;
+    padding: .75rem;
+}
+
+.sales-row :is(button, summary) {
+    scroll-margin-block-end: calc(var(--app-bottom-space) + 3.5rem);
+}
+
+.sales-invoice-open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+    align-items: start;
+    gap: .25rem .5rem;
+}
+
+.sales-amount {
+    color: rgb(var(--color-primary));
+    text-align: end;
+    font-size: .875rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.sales-invoice-open .sales-amount { max-width: clamp(6.75rem, 31vw, 11rem); }
+.sales-booking-details summary::-webkit-details-marker { display: none; }
+.sales-booking-details[open] summary > svg:last-child { transform: rotate(180deg); }
 
 .invoice-layout {
     display: flex;
@@ -524,7 +573,10 @@ input, select, textarea {
         border: 0;
         background: transparent;
     }
-    .sales-row button { scroll-margin-block-end: calc(1rem + var(--app-bottom-space)); }
+    .sales-row { padding: .75rem 1rem; column-gap: .75rem; }
+    .sales-filters { grid-template-columns: minmax(0, 22rem) 10rem; }
+    .sales-row :is(button, summary) { scroll-margin-block-end: calc(1rem + var(--app-bottom-space)); }
+    .sales-amount { font-size: 1rem; }
     .sales-create .sales-create-button {
         background: rgb(var(--color-on-shell));
         color: rgb(var(--color-shell));
