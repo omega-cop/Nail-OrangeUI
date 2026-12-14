@@ -254,7 +254,7 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
         </div>
         <button
             onClick={activeTab === 'services' ? openAddService : openAddCategory}
-            className="flex items-center gap-2 px-3 py-2 sm:px-4 bg-primary text-on-primary rounded-lg shadow-sm hover:bg-primary-hover active:bg-primary-pressed transition-colors font-semibold text-sm sm:text-base"
+            className="ui-button ui-button--primary"
         >
             <PlusIcon className="w-5 h-5" />
             <span className="hidden sm:inline">Thêm {activeTab === 'services' ? 'Dịch Vụ' : 'Loại'}</span>
@@ -575,8 +575,8 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                     </div>
                 </form>
                 <div className="flex justify-end gap-3 p-6 border-t border-secondary bg-surface shrink-0">
-                    <button type="button" onClick={() => setIsServiceModalOpen(false)} className="px-4 py-2 bg-secondary text-text-main rounded-lg font-medium hover:bg-secondary/80">Hủy</button>
-                    <button onClick={handleSaveService} disabled={saving} className="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary-hover active:bg-primary-pressed disabled:opacity-60">Lưu</button>
+                    <button type="button" onClick={() => setIsServiceModalOpen(false)} className="ui-button ui-button--secondary">Hủy</button>
+                    <button onClick={handleSaveService} disabled={saving} className="ui-button ui-button--primary">Lưu</button>
                 </div>
             </div>
         </div>
@@ -596,8 +596,8 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                         <input type="text" value={cName} onChange={e => setCName(e.target.value)} required className="w-full px-3 py-2 field-edge bg-secondary rounded-lg focus:ring-2 focus:ring-primary/50 outline-none text-text-main" placeholder="VD: Chăm Sóc Móng" />
                     </div>
                     <div className="flex justify-end gap-3 pt-2">
-                        <button type="button" onClick={() => setIsCategoryModalOpen(false)} className="px-4 py-2 bg-secondary text-text-main rounded-lg font-medium hover:bg-secondary/80">Hủy</button>
-                        <button type="submit" disabled={saving} className="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary-hover active:bg-primary-pressed disabled:opacity-60">Lưu</button>
+                        <button type="button" onClick={() => setIsCategoryModalOpen(false)} className="ui-button ui-button--secondary">Hủy</button>
+                        <button type="submit" disabled={saving} className="ui-button ui-button--primary">Lưu</button>
                     </div>
                 </form>
             </div>
@@ -613,8 +613,8 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                     Bạn có chắc chắn muốn xóa {deleteType === 'service' ? 'dịch vụ' : 'loại dịch vụ'} này không? Hành động này không thể hoàn tác.
                 </p>
                 <div className="flex justify-end gap-3">
-                    <button onClick={() => setDeleteConfirmId(null)} className="px-4 py-2 bg-secondary text-text-main rounded-lg font-medium hover:bg-secondary/80">Hủy</button>
-                    <button onClick={executeDelete} className="px-4 py-2 bg-error-hover text-on-primary rounded-lg font-medium hover:bg-error-hover">Xóa</button>
+                    <button onClick={() => setDeleteConfirmId(null)} className="ui-button ui-button--secondary">Hủy</button>
+                    <button onClick={executeDelete} className="ui-button ui-button--destructive">Xóa</button>
                 </div>
             </div>
         </div>

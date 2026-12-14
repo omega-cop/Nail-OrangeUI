@@ -108,8 +108,8 @@ const Dashboard: React.FC<DashboardProps> = ({ bills, onViewRevenueHistory, onAd
             <p className="overview-amount font-bold tabular-nums tracking-tight text-primary">{formatCurrency(revenueToday)}</p>
           </div>
           <button type="button" onClick={onAddBill}
-            className="workspace-action min-h-11 inline-flex items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-sm font-bold text-on-primary hover:bg-primary-hover">
-            <span aria-hidden="true" className="text-lg leading-none">+</span> Tạo hóa đơn
+            className="ui-button ui-button--primary">
+            <span aria-hidden="true" className="inline-flex size-5 items-center justify-center text-lg leading-none">+</span> Tạo hóa đơn
           </button>
         </div>
         <dl className="overview-periods">
@@ -131,7 +131,7 @@ const Dashboard: React.FC<DashboardProps> = ({ bills, onViewRevenueHistory, onAd
             <p className="mt-0.5 text-sm text-muted-strong">7 ngày gần đây</p>
           </div>
           <button type="button" onClick={onViewRevenueHistory}
-            className="workspace-action min-h-11 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full text-sm font-semibold text-primary px-3 hover:bg-selected">
+            className="ui-button ui-button--ghost whitespace-nowrap">
             Lịch doanh thu <span aria-hidden="true">→</span>
           </button>
         </div>

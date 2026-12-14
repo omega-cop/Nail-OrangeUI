@@ -576,8 +576,8 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
                 <dd className="text-xl font-bold text-primary tabular-nums [overflow-wrap:anywhere] lg:text-2xl">{formatCurrency(calculateTotal())}</dd>
               </dl>
               <div className="invoice-action-buttons">
-                <button type="button" onClick={onCancel} className="min-h-11 rounded-xl bg-secondary px-3 text-sm font-semibold hover:bg-secondary-hover">Hủy</button>
-                <button type="submit" disabled={saving} className="min-h-11 rounded-xl bg-primary px-3 text-sm font-bold text-on-primary hover:bg-primary-hover disabled:opacity-60">
+                <button type="button" onClick={onCancel} className="ui-button ui-button--secondary">Hủy</button>
+                <button type="submit" disabled={saving} className="ui-button ui-button--primary">
                   {saving ? 'Đang lưu…' : isBooking ? 'Lưu lịch hẹn' : 'Lưu hóa đơn'}
                 </button>
               </div>

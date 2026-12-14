@@ -22,10 +22,27 @@ export function useMobileNavigation(view: View, salesTab: 'bills' | 'bookings') 
       return Math.max(0, Math.min(element.scrollTop, Math.max(0, element.scrollHeight - element.clientHeight)));
     }
 
+    function syncControlOffset(hidden: boolean) {
+      if (hidden) {
+        main.style.setProperty('--nav-control-shift', nav.offsetHeight + 'px');
+        main.style.setProperty('--nav-safe-bottom', getComputedStyle(nav).bottom);
+      } else {
+        main.style.removeProperty('--nav-control-shift');
+        main.style.removeProperty('--nav-safe-bottom');
+      }
+    }
+
     function setHidden(hidden: boolean) {
+      if (nav.inert === hidden) return;
+      syncControlOffset(hidden);
       nav.toggleAttribute('data-scroll-hidden', hidden);
       nav.inert = hidden;
     }
+
+    const resize = new ResizeObserver(() => {
+      if (nav.inert) syncControlOffset(true);
+    });
+    resize.observe(nav);
 
     function reset() {
       distance = 0;
@@ -82,6 +99,7 @@ export function useMobileNavigation(view: View, salesTab: 'bills' | 'bookings') 
     mobile.addEventListener('change', reset);
 
     return () => {
+      resize.disconnect();
       cancelAnimationFrame(frame);
       document.removeEventListener('scroll', onScroll, true);
       document.removeEventListener('keydown', onKeyDown);

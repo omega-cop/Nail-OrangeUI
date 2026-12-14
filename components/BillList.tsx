@@ -332,7 +332,7 @@ const BillList: React.FC<BillListProps> = ({
       </header>
       <div className="sales-create">
         <button type="button" onClick={handleAddNewClick}
-          className="sales-create-button workspace-action min-h-11 flex items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-on-primary hover:bg-primary-hover active:bg-primary-pressed">
+          className="sales-create-button ui-button ui-button--primary">
           <PlusIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
           {activeTab === 'bills' ? 'Tạo hóa đơn' : 'Tạo lịch hẹn'}
         </button>
@@ -516,7 +516,7 @@ const BillList: React.FC<BillListProps> = ({
       {showScrollTop && (
         <button
           onClick={scrollToTop}
-          className="fixed bottom-[calc(var(--app-bottom-space)+4.75rem)] right-6 z-30 md:bottom-[calc(var(--app-bottom-space)+1rem)] bg-surface text-primary p-3 rounded-full shadow-floating hover:bg-background transition-all duration-300 border border-border"
+          className="sales-back-to-top fixed bottom-[calc(var(--app-bottom-space)+4.75rem)] right-6 z-30 md:bottom-[calc(var(--app-bottom-space)+1rem)] bg-surface text-primary p-3 rounded-full shadow-floating hover:bg-background transition-all duration-300 border border-border"
           aria-label="Lên đầu trang"
         >
           <ArrowUpIcon className="w-6 h-6" />
@@ -534,13 +534,13 @@ const BillList: React.FC<BillListProps> = ({
                 <div className="flex justify-end gap-3">
                     <button 
                         onClick={() => setDeleteConfirmId(null)} 
-                        className="min-h-11 px-5 py-2.5 bg-secondary text-text-main rounded-2xl font-bold hover:bg-secondary-hover transition-colors"
+                        className="ui-button ui-button--secondary"
                     >
                         Hủy
                     </button>
                     <button 
                         onClick={confirmDelete} 
-                        className="min-h-11 px-5 py-2.5 bg-error text-on-primary rounded-2xl font-bold hover:bg-error-hover transition-colors shadow-lg shadow-error/30"
+                        className="ui-button ui-button--destructive"
                     >
                         Xóa
                     </button>

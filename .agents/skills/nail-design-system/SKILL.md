@@ -18,6 +18,7 @@ Thiết kế cho công việc hằng ngày tại Thảo Lê Nail Beauty. Ưu ti�
 
 - Dùng danh sách Hóa đơn trong `BillList` làm chuẩn cho Lịch hẹn và các danh sách giao dịch được duyệt. Tái sử dụng segmented control, nhóm ngày, hàng phẳng có divider, cột tiền đỏ đậm, nút ba chấm và nút tạo theo ngữ cảnh. Giữ vùng cuộn cuối và focus đủ chỗ cho FAB và điều hướng mobile.
 - Đặt thông tin riêng của giao dịch trong hàng dùng chung. Với Lịch hẹn, để tên khách xuống dòng, hiển thị ngày giờ, dịch vụ, ghi chú và phần trăm tiến độ có nhãn truy cập. Giữ nguyên phép tính và thao tác nghiệp vụ của mỗi loại giao dịch.
+- Dùng `ui-button` và variant cùng cấp cho nút nghiệp vụ. Mẫu Primary lấy từ nút Tạo hóa đơn ở 390 px. Chiều cao tối thiểu 44 px, padding ngang 16 px, radius full, Bai Jamjuree 14 px/700, icon 20 px và gap 8 px. Dùng token primary/on-primary, các token hover/pressed và viền focus hiện có. Secondary dùng mặt phụ, Destructive dùng token lỗi, Ghost có nền trong, Icon rộng 44 px và có tên truy cập. Giữ cơ chế disabled/loading của thao tác hiện có.
 
 - Đọc `AGENTS.md` của repo và xác định phạm vi được duyệt. Với yêu cầu review, ghi nhận vấn đề và bằng chứng. Với yêu cầu triển khai, ưu tiên token, component, icon và breakpoint đang có.
 - Bảo vệ Authentication, Firebase, Firestore, Security Rules, schema, repository, Local Storage, migration, JSON import/export, cách ly UID, logic hóa đơn, lịch hẹn, tính tiền và doanh thu, vòng đời service worker, Auto Update và cấu hình DEV/PROD. Báo cáo và chờ phê duyệt nếu thiết kế cần thay đổi các ranh giới này.

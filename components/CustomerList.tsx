@@ -149,30 +149,39 @@ const CustomerList: React.FC<CustomerListProps> = ({
         setIsAddModalOpen(false);
     };
 
+    const summary = (
+        <>
+            <p className="text-text-light mt-1">Xếp hạng & Quản lý khách hàng</p>
+            {newCustomers > 0 && (
+                <p role="status" className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-success-surface px-2.5 py-1 text-xs text-success">
+                    <UserPlusIcon size={14} className="shrink-0" aria-hidden="true" />
+                    <span><span className="font-semibold">+{newCustomers}</span> khách mới tháng này</span>
+                </p>
+            )}
+        </>
+    );
+
     return (
-        <div className="space-y-6 pb-10">
+        <div className="customer-page space-y-5 md:space-y-6 md:pb-10">
             <div className={`flex flex-col items-start justify-between gap-4 ${newCustomers ? '' : 'sm:flex-row sm:items-center'}`}>
                 <div>
-                    <h2 className="text-3xl font-bold text-text-main tracking-tight">Khách Hàng</h2>
-                    <p className="text-text-light mt-1">Xếp hạng & Quản lý khách hàng</p>
-                    {newCustomers > 0 && (
-                        <p role="status" className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-success-surface px-2.5 py-1 text-xs text-success">
-                            <UserPlusIcon size={14} className="shrink-0" aria-hidden="true" />
-                            <span><span className="font-semibold">+{newCustomers}</span> khách mới tháng này</span>
-                        </p>
-                    )}
+                    <h2 className="customer-title text-3xl font-bold text-text-main tracking-tight">Khách Hàng</h2>
+                    <div className="hidden md:block">{summary}</div>
                 </div>
-                <button 
+                <div className={`customer-create ${newCustomers ? 'sm:self-end' : ''}`}>
+                  <button type="button"
                     onClick={() => setIsAddModalOpen(true)}
-                    className={`flex items-center gap-2 px-5 py-3 bg-primary text-on-primary rounded-2xl shadow-lg shadow-primary/30 hover:bg-primary-hover active:bg-primary-pressed transition-all transform hover:-translate-y-0.5 font-semibold ${newCustomers ? 'sm:self-end' : ''}`}
-                >
-                    <UserPlusIcon size={18} className="shrink-0" aria-hidden="true" />
-                    <span>Thêm khách hàng</span>
-                </button>
+                    className="ui-button ui-button--primary">
+                      <UserPlusIcon aria-hidden="true" />
+                      <span>Thêm khách hàng</span>
+                  </button>
+                </div>
             </div>
 
+            <div className="customer-body">
+              <div className="mb-4 md:hidden">{summary}</div>
             {customerStats.length > 0 ? (
-                <div className="space-y-2.5 sm:space-y-4">
+                <div className="customer-list space-y-2.5 sm:space-y-4">
                     {customerStats.map((stat, index) => {
                         const lastVisit = formatDateTime(stat.lastVisitDate);
                         const total = formatCurrency(stat.totalSpent);
@@ -180,7 +189,7 @@ const CustomerList: React.FC<CustomerListProps> = ({
                             <button
                                 key={index}
                                 onClick={() => setSelectedCustomer(stat)}
-                                className="grid w-full min-w-0 grid-cols-[2.25rem_minmax(0,1fr)] items-start gap-3 rounded-3xl border border-transparent bg-surface p-3 text-left shadow-card transition-all duration-300 hover:border-primary/30 hover:shadow-lg sm:flex sm:items-center sm:gap-4 sm:p-4"
+                                className="customer-row grid w-full min-w-0 grid-cols-[2.25rem_minmax(0,1fr)] items-start gap-3 rounded-3xl border border-transparent bg-surface p-3 text-left shadow-card transition-all duration-300 hover:border-primary/30 hover:shadow-lg sm:flex sm:items-center sm:gap-4 sm:p-4"
                             >
                                 <div className="flex h-9 w-9 shrink-0 items-center justify-center sm:h-12 sm:w-12">
                                     {index === 0 ? <GoldMedalIcon className="h-full w-full drop-shadow-sm" /> :
@@ -205,7 +214,7 @@ const CustomerList: React.FC<CustomerListProps> = ({
                                         <span className={`hidden truncate text-xs text-icon sm:inline ${lastVisit ? '' : 'italic'}`}>
                                             {lastVisit ? lastVisit.split(',')[0] : 'Chưa ghé thăm'}
                                         </span>
-                                        <span className="ml-auto whitespace-nowrap text-sm font-semibold text-primary sm:hidden">{total}</span>
+                                        <span className="sales-amount ml-auto max-w-full sm:hidden">{total}</span>
                                     </div>
                                 </div>
 
@@ -221,6 +230,7 @@ const CustomerList: React.FC<CustomerListProps> = ({
                     <p className="text-text-light font-medium">Chưa có dữ liệu khách hàng.</p>
                 </div>
             )}
+            </div>
 
             {/* Modal Detail / Edit */}
             {selectedCustomer && (
@@ -290,8 +300,8 @@ const CustomerEditModal: React.FC<CustomerEditModalProps> = ({ onClose, onSave, 
                          <input type="date" value={dob} onChange={e => setDob(e.target.value)} className="w-full px-4 py-3 field-edge bg-background rounded-2xl outline-none focus:ring-2 focus:ring-primary/20" />
                      </div>
                      <div className="pt-2 flex gap-3">
-                         <button type="button" onClick={onClose} className="flex-1 py-3 bg-secondary rounded-2xl font-bold text-muted-strong">Hủy</button>
-                         <button type="submit" className="flex-1 py-3 bg-primary text-on-primary rounded-2xl font-bold hover:bg-primary-hover active:bg-primary-pressed shadow-lg shadow-primary/30">Lưu</button>
+                         <button type="button" onClick={onClose} className="flex-1 ui-button ui-button--secondary">Hủy</button>
+                         <button type="submit" className="flex-1 ui-button ui-button--primary">Lưu</button>
                      </div>
                  </form>
              </div>
@@ -366,10 +376,10 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customerStat,
                      </div>
 
                      <div className="flex justify-center gap-3 mt-6">
-                         <button onClick={() => setIsEditing(true)} className="flex items-center gap-2 px-4 py-2 bg-surface rounded-xl shadow-sm text-sm font-semibold text-text-main hover:bg-background">
+                         <button onClick={() => setIsEditing(true)} className="ui-button ui-button--secondary">
                              <PencilIcon className="w-4 h-4 text-primary" /> Sửa
                          </button>
-                         {allowDelete && <button onClick={() => setShowDeleteConfirm(true)} className="flex items-center gap-2 px-4 py-2 bg-surface rounded-xl shadow-sm text-sm font-semibold text-error hover:bg-error-surface">
+                         {allowDelete && <button onClick={() => setShowDeleteConfirm(true)} className="ui-button ui-button--ghost ui-button--danger-ghost">
                              <TrashIcon className="w-4 h-4" /> Xóa
                          </button>}
                      </div>
@@ -416,8 +426,8 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customerStat,
                             Bạn có chắc chắn muốn tiếp tục không?
                         </p>
                         <div className="flex justify-end gap-3">
-                            <button onClick={() => setShowDeleteConfirm(false)} className="px-5 py-2.5 bg-secondary rounded-2xl font-bold text-text-main">Hủy</button>
-                            <button onClick={handleDelete} className="px-5 py-2.5 bg-error-hover text-on-primary rounded-2xl font-bold shadow-lg shadow-error/30">Xóa Tất Cả</button>
+                            <button onClick={() => setShowDeleteConfirm(false)} className="ui-button ui-button--secondary">Hủy</button>
+                            <button onClick={handleDelete} className="ui-button ui-button--destructive">Xóa Tất Cả</button>
                         </div>
                     </div>
                 </div>
