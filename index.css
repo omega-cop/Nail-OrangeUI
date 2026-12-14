@@ -124,7 +124,12 @@ input, select, textarea {
 .app-toolbar .emulator-indicator { color: inherit; }
 
 @media (max-width: 1023px) {
-    .app-toolbar { min-height: calc(78px + env(safe-area-inset-top, 0px)); }
+    .app-toolbar {
+        width: 100%;
+        min-height: calc(78px + env(safe-area-inset-top, 0px));
+    }
+
+    .app-toolbar > .staging-indicator { flex-shrink: 0; }
 }
 
 .mobile-account-sheet {
@@ -560,8 +565,8 @@ input, select, textarea {
 
     @media (max-width: 1023px) {
         .app-navigation {
-            background: radial-gradient(ellipse at 8% 0%, rgb(var(--color-paper) / .48), transparent 48%),
-                radial-gradient(ellipse at 94% 100%, rgb(var(--color-paper) / .22), transparent 44%),
+            background: radial-gradient(ellipse at 8% 0%, rgb(var(--color-paper) / .12), transparent 48%),
+                radial-gradient(ellipse at 94% 100%, rgb(var(--color-paper) / .08), transparent 44%),
                 rgb(var(--color-nav-glass) / var(--nav-glass-opacity));
             backdrop-filter: var(--nav-glass-filter);
             -webkit-backdrop-filter: var(--nav-glass-filter);
