@@ -571,3 +571,4 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 
 - Đã chỉnh bố cục mobile, dùng chung thanh lọc và mặt danh sách theo ngày. Số lượng chỉ hiện khi có đủ dữ liệu để đếm. Lịch hẹn giữ cách tính tiến độ, mở rộng để đọc dịch vụ và ghi chú, và dùng lại luồng chuyển hóa đơn UI-FEATURE-06.
 - Typecheck, build và Playwright với dữ liệu giả đạt ở 320–430, 768, 1024 và 1440 px. Đã kiểm tra tìm kiếm, ngày, phân trang, danh sách rỗng, chi tiết, menu xóa/hủy, chuyển hóa đơn/hủy và vùng cuộn cuối. Hai ảnh 390 px nằm trong `output/playwright/`. Chờ nghiệm thu giao diện trước merge hoặc deploy.
+- Đã deploy Firebase Hosting DEV qua [PR #9](https://github.com/omega-cop/Nail-OrangeUI/pull/9), squash merge 6edec5d sau verify PASS. Build mxn122e3-7b99be khớp Staging và [CI Hosting](https://github.com/omega-cop/Nail-OrangeUI/actions/runs/49247117601). Chờ nghiệm thu giao diện trên thiết bị thật.
