@@ -627,3 +627,10 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 ## PROD-03A · 15/12/2026
 
 - Phạm vi được duyệt gồm trang đăng nhập Google riêng cho Nail Spa Production. Xem [quy trình](PROD-03A.md). Firestore tiếp tục deny-all và tài khoản chờ kích hoạt.
+
+## PROD-RELEASE-01 · Hoàn tất phát hành Production · 15/12/2026
+
+- Người dùng xác nhận app cũ không phát sinh hoặc chỉnh sửa dữ liệu sau lần xuất JSON 14/12. SHA-256 nguồn khớp checkpoint. Phát hành từ commit `fb9f07f`, PR Verification đạt, build `mxo0722z-28ef14`. Hosting `https://nail--prod.web.app/` phục vụ version `3be9d6850a7e3eec`.
+- Rules `87ae321f-e94c-4ca9-906f-a5cedfd1578f` đã active. Hai indexes giữ trạng thái READY và billing tắt. Đã xác nhận tài khoản Google trùng UID sở hữu dữ liệu và cấp riêng `productionUser: true` cho UID này, giữ các claim khác.
+- Smoke test chỉ đọc sau deploy đối chiếu 2.113/2.113 document với JSON nguồn, 0 sai khác. Kết quả gồm 286 hóa đơn, 1 lịch hẹn, 4 khách hàng, 59 dịch vụ, 7 danh mục, 1.263 dòng dịch vụ và 104.055.350 đồng. Request chưa đăng nhập bị từ chối. Không ghi dữ liệu nghiệp vụ.
+- Rollback dùng Rules deny-all và Hosting version `7527176202764a67` theo [runbook](PROD-RELEASE-01.md). Người dùng xác nhận **PASS trên iPhone**: đăng nhập Google bằng tài khoản đã duyệt, thấy đầy đủ dữ liệu cũ ngay và giữ phiên đăng nhập. Hoãn các phần còn mở của AUTH-03, AUTH-07, AUTH-10A, AUTH-11/12 và ca giữ phiên khi PWA tự cập nhật giữa hai build cùng origin sang đợt bảo trì.
