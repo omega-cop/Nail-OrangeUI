@@ -1,0 +1,27 @@
+name = "nail-orangeui-push-dev"
+account_id = "2c2e8dc932e70d94def326e364453244"
+main = "worker.mjs"
+compatibility_date = "2026-12-16"
+compatibility_flags = ["fetch_redirect_error"]
+workers_dev = true
+preview_urls = false
+
+[vars]
+APP_ORIGIN = "https://nail--dev.web.app"
+
+[secrets]
+required = ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "FIRESTORE_DEV_SERVICE_ACCOUNT"]
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+
+[triggers]
+crons = ["* * * * *", "15 20 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nail-orangeui-push-dev"
+database_id = "fb16a4b8-b463-48f6-ab20-0b2417262b06"
+migrations_dir = "migrations"

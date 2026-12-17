@@ -8,6 +8,7 @@ import { observedVersion, withObservedVersion } from '../lib/data/observedVersio
 import { useRealtimeWorkspace } from './useRealtimeWorkspace';
 import { SessionDraftContext, useSessionDraft } from './useSessionDraft';
 import { useUpdateBlocker } from '../lib/pwaUpdate';
+import { hintBookingPush, pushDevEnabled } from '../lib/pushDev';
 import { formatCurrency, formatSpecificDateTime } from '../utils/dateUtils';
 import type { Bill, Booking, Customer, PredefinedService, ServiceCategory, ServiceItem, View } from '../types';
 
@@ -193,7 +194,13 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
 
   async function send(repo: FirestoreV2Repository, scope: string, attempt: Attempt, keepReceipt = false) {
     try {
-      if (attempt.state !== 'confirmed') await attempt.send(repo, attempt);
+      if (attempt.state !== 'confirmed') {
+        await attempt.send(repo, attempt);
+        const account = auth.currentUser;
+        if (pushDevEnabled && scope.startsWith('bookings:') && account?.uid === uid && matchesAccount()) {
+          void hintBookingPush(account, attempt.id).catch(() => {});
+        }
+      }
       if (attempts.current.get(scope) !== attempt) return;
       if (keepReceipt || !accessible.current) attempt.state = 'confirmed';
       else attempts.current.delete(scope);

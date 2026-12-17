@@ -19,13 +19,14 @@ const pwaIconPrefix = 'pwa-brand-v1';
 const stagingIconPrefix = 'pwa-dev-brand-v1';
 const stagingIconVariants = ['192x192', '512x512', 'maskable-512x512', 'apple-180x180'] as const;
 
-function pwaRelease(buildId: string, workerFile: string, iphone: boolean, staging: boolean): Plugin {
+function pwaRelease(buildId: string, workerFile: string, iphone: boolean, staging: boolean, pushEnabled: boolean): Plugin {
   return {
     name: 'nail-pwa-release',
     generateBundle() {
       const coordinator = readFileSync(new URL('./lib/pwa-update-worker.js', import.meta.url), 'utf8');
+      const push = pushEnabled ? readFileSync(new URL('./lib/pwa-push-dev.js', import.meta.url), 'utf8') : '';
       this.emitFile({ type: 'asset', fileName: workerFile,
-        source: `self.nailPwaBuildId = ${JSON.stringify(buildId)};\nself.nailPwaLab = ${iphone};\n${coordinator}` });
+        source: `self.nailPwaBuildId = ${JSON.stringify(buildId)};\nself.nailPwaLab = ${iphone};\n${coordinator}\n${push}` });
       if (staging) {
         for (const variant of stagingIconVariants) {
           const fileName = `${stagingIconPrefix}-${variant}.png`;
@@ -92,6 +93,13 @@ export default defineConfig(({ mode, command, isPreview }) => {
     const staging = mode === 'staging';
     const production = mode === PROD_BUILD_MODE;
     const stagingOrigin = staging ? getStagingOrigin(loadEnv(mode, root, 'NAIL_STAGING_').NAIL_STAGING_ORIGIN) : '';
+    const pushConfig = staging ? loadEnv(mode, root, 'NAIL_PUSH_DEV_') : {};
+    // A leftover Worker URL is insufficient to enable experimental Push in a release.
+    const pushOrigin = pushConfig.NAIL_PUSH_DEV_ENABLED === '1' ? pushConfig.NAIL_PUSH_DEV_ORIGIN?.trim() || '' : '';
+    if (pushOrigin && (stagingOrigin !== 'https://nail--dev.web.app'
+      || !/^https:\/\/nail-orangeui-push-dev\.[a-z0-9-]+\.workers\.dev$/.test(pushOrigin))) {
+      throw new Error('NAIL_PUSH_DEV_ORIGIN must point to the DEV Worker on workers.dev.');
+    }
     if ((staging || production) && (command === 'serve' && !isPreview || loadEnv(mode, root, 'VITE_DATA_SOURCE').VITE_DATA_SOURCE?.trim())) {
       throw new Error('Staging và Production yêu cầu build và VITE_DATA_SOURCE để trống.');
     }
@@ -145,6 +153,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
 
     return {
       define: {
+        __NAIL_PUSH_DEV_ORIGIN__: JSON.stringify(pushOrigin),
         __IPHONE_EMULATOR_ORIGIN__: JSON.stringify(iphone ? `https://${iphoneHost}:${iphoneDev ? iphoneDevPort : iphonePort}` : ''),
         __NAIL_PROD_BUILD__: JSON.stringify(production),
         __STAGING_ORIGIN__: JSON.stringify(stagingOrigin),
@@ -159,7 +168,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
       },
       plugins: [
         react(),
-        pwaRelease(buildId, workerFile, iphone, staging),
+        pwaRelease(buildId, workerFile, iphone, staging, Boolean(pushOrigin)),
         VitePWA({
           registerType: 'prompt',
           injectRegister: false,

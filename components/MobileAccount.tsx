@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { accountStorageKey } from '../lib/accountStorage';
+import type { User } from 'firebase/auth';
+import DevPushSettings from './DevPushSettings';
 import { ArrowRightOnRectangleIcon, CheckIcon, ChevronLeftIcon, CloudArrowDownIcon, PencilIcon, SwatchIcon, UsersIcon, XMarkIcon } from './icons';
 
 const avatars = [
@@ -19,6 +21,7 @@ export interface MobileAccountDetails {
   hasGoogle: boolean;
   googlePhotoUrl?: string | null;
   hasPassword: boolean;
+  pushAccount?: Pick<User, 'uid' | 'getIdToken'>;
   busy: boolean;
   notice: { text: string; error?: boolean } | null;
   clearNotice: () => void;
@@ -213,6 +216,7 @@ export default function MobileAccount({ uid, account, buildId, onAccount, onBack
                   <button type="button" className={menuButton} onClick={() => openExisting(onTemplate)}><SwatchIcon aria-hidden="true" className="size-5 text-primary" /> Mẫu hóa đơn</button>
                   <button type="button" className={menuButton} onClick={() => openExisting(onRename)}><PencilIcon aria-hidden="true" className="size-5 text-primary" /> Đổi tên tiệm</button>
                 </div>
+                {__NAIL_PUSH_DEV_ORIGIN__ && account.pushAccount && <DevPushSettings account={account.pushAccount} />}
                 <div className="border-t border-divider pt-1">
                   <button type="button" disabled={account.busy} className={`${menuButton} ui-button--danger-ghost`} onClick={account.logout}>
                     <ArrowRightOnRectangleIcon aria-hidden="true" className="size-5" /> Đăng xuất

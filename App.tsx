@@ -7,6 +7,7 @@ import useBookings from './hooks/useBookings';
 import useCustomers from './hooks/useCustomers';
 import { useShopSettings } from './hooks/useShopSettings';
 import BillList from './components/BillList';
+import BookingPushDetail from './components/BookingPushDetail';
 import BillEditor from './components/BillEditor';
 import Dashboard from './components/Dashboard';
 import BrandLogo from './components/BrandLogo';
@@ -428,7 +429,6 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
             onEdit={handleEditBill} 
             onDelete={deleteBill} 
             onAddNew={handleAddNewBill}
-            shopName={shopName}
             billTheme={billTheme}
             initialDate={targetDate}
             onClearTargetDate={() => setTargetDate(null)}
@@ -635,6 +635,9 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
             </div>
           )}
           <div data-workspace-view={currentView} className={cloud?.viewLoading ? 'invisible' : undefined}>
+            {__NAIL_PUSH_DEV_ORIGIN__ && !sessionLocked && cloud?.realtimeRepository && (
+              <BookingPushDetail key={uid} uid={uid} repository={cloud.realtimeRepository} />
+            )}
             {(!cloud || cloud.ready) && renderView()}
           </div>
         </main>
