@@ -627,3 +627,104 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 ## PROD-03A · 15/12/2026
 
 - Phạm vi được duyệt gồm trang đăng nhập Google riêng cho Nail Spa Production. Xem [quy trình](PROD-03A.md). Firestore tiếp tục deny-all và tài khoản chờ kích hoạt.
+
+## UI-BILL-REDESIGN-01 · Chi tiết hóa đơn · 16/12/2026
+
+- Đưa chi tiết hóa đơn lên top layer bằng dialog native. Overlay phủ App Shell, khóa cuộn nền và chừa safe area cho panel. Vùng nội dung cuộn riêng với footer thao tác cố định trong panel.
+- Bố cục hóa đơn dùng Bai Jamjuree, nền đỏ rượu vang và kem. Giữ tổng tiền đã lưu, cách hiện giảm giá và biến thể dịch vụ. Ảnh PNG và cửa sổ in chỉ chứa nội dung hóa đơn.
+- Playwright trên Chrome localhost với dữ liệu giả đã qua ở 320, 375, 390, 430, 768, 1024 và 1440 px. Đã kiểm tra safe area mô phỏng, focus, cuộn hóa đơn 24 dòng, ảnh PNG và định dạng cửa sổ in. Type-check và build đã qua. Chờ nghiệm thu, gồm Safari/iPhone thật và hộp thoại in hệ thống.
+
+### Luxury Boutique Receipt
+
+- Header kem dùng nguyên logo master 1:1 từ assets. Bố cục làm nổi bật tổng thanh toán, khu vực Vietcombank và lời cảm ơn. Footer còn Đóng và Lưu ảnh hóa đơn.
+- VietQR động tạo trong trình duyệt bằng `qrcode-generator@2.0.4`, mã hóa tài khoản nhận, tổng tiền VND đã lưu và mã hóa đơn. Luồng này không gọi API thanh toán hay ghi nhận trạng thái giao dịch.
+- Chrome localhost với dữ liệu giả đạt ở 320/375/390/430 px và các chiều rộng desktop đã kiểm tra. ZXing giải mã QR từ giao diện và hai PNG xuất thật, đối chiếu tài khoản, tổng tiền, nội dung và CRC. PNG 24 dòng chứa phần cuối hóa đơn. Type-check, build và npm audit đầy đủ/runtime đạt. Chờ nghiệm thu trên iPhone thật và trong ứng dụng ngân hàng. Logo master đã đối chiếu với Git, chưa so byte với tệp đính kèm.
+
+### UI-BILL-SAVE-01
+
+- Chuẩn bị PNG khi mở hóa đơn để gọi chia sẻ tệp `image/png` ngay trong lần chạm Lưu. Hủy chia sẻ kết thúc im lặng. Trình duyệt thiếu hỗ trợ chia sẻ tệp vẫn tải PNG.
+- Playwright Chrome và WebKit đạt với Web Share API mô phỏng, gồm kích hoạt người dùng, hủy và tải thực tế khi thiếu hỗ trợ. Type-check và build đạt. Cần nghiệm thu native Share Sheet, Lưu hình ảnh vào Photos, chia sẻ sang ứng dụng nhắn tin và hóa đơn dài trên iPhone PWA thật.
+
+### NOTI-02 · Nền tảng thông báo DEV
+
+- Worker riêng tại `workers/push-dev`, dùng D1 cho thiết bị và giới hạn một lần gửi thử mỗi phút theo UID. Token phải đúng project `nail--dev`, email đã xác minh và có `stagingTester`. Cron chỉ dọn đăng ký và hạn mức hết hạn. Payload thử không chứa lịch hẹn.
+- Worker nhận VAPID qua secrets. Trong thư mục Worker, chạy `npm ci --ignore-scripts`, `npm test`, `npx wrangler@4.174.0 d1 migrations apply DB --local` và `npx wrangler@4.174.0 dev --local`. Khi cần khóa local, `node generate-vapid.mjs contact@example.com` ghi cặp khóa vào `.dev.vars` đã ignore và từ chối ghi đè. Không dùng lại cặp khóa giữa môi trường.
+- Mock token/D1/provider và Service Worker đạt. Wrangler local chạy migration, chặn origin PROD và chạy Cron dọn dẹp. Build có cấu hình push Staging giữ coordinator hiện tại, build thường loại handler DEV. Mã hóa/ký thử trên Node local ghi nhận p95 4 ms sau khởi động, lượt đầu khoảng 15 ms theo thời gian thực. Cần đo CPU trên Workers Free và thử iPhone thật sau khi được duyệt triển khai DEV.
+- Trước khi triển khai, cần duyệt Worker Free, D1 DEV riêng, secret bindings và URL `NAIL_PUSH_DEV_ORIGIN`. Firebase vẫn Spark. Chưa provision, deploy hoặc bật lịch gửi nghiệp vụ.
+
+### NOTI-02-CLOUD · Worker DEV · 16/12/2026
+
+- Worker `nail-orangeui-push-dev` tại `https://nail-orangeui-push-dev.nail-orangeui-dev.workers.dev`, phiên bản `dd7380d6-9a7b-4f93-803a-a3628cd591ac`. D1 DEV cùng tên, ID `fb16a4b8-b463-48f6-ab20-0b2417262b06`, vùng APAC, đã áp dụng `0001_push.sql`. VAPID nằm trong Worker Secrets. Giữ Cloudflare Free và Firebase Spark.
+- Qua kiểm thử token Firebase DEV thật, email chưa xác minh, thiếu `stagingTester`, origin PROD, cách ly UID, đăng ký/thu hồi thiết bị và giới hạn gửi. Hai Web Push thật qua Mozilla Autopush đã nhận và giải mã độc lập đúng payload mẫu. Worker tail ghi lượt gửi thành công 5 ms CPU, dưới mức 10 ms Free trong mẫu thử. Đã dọn tài khoản, subscription và hạn mức thử.
+- Chờ nghiệm thu iPhone PWA. Chưa deploy Firebase Hosting DEV hoặc bật ba nghiệp vụ thông báo tự động.
+
+### NOTI-03 · Lịch hẹn · Kiểm thử local
+
+- Chỉ gửi lịch mới, nhắc 24 giờ và nhắc 2 giờ. Sau xác nhận ghi, app gửi ID lịch như tín hiệu đồng bộ. Worker đọc lại theo UID đã xác thực, đối soát `updatedAt` và mốc đến hạn mỗi phút. D1 giữ tùy chọn từng thiết bị, lease, retry và trạng thái chống trùng. Thông báo nhắc hết hạn sau tối đa 120 giây và TTL giảm theo thời gian còn lại. Deep link mở chi tiết chỉ sau xác thực đúng UID.
+- Đã kiểm tra tài khoản Cloudflare không có subscription trả phí, Worker ID `26e7b21e2dd1416fa81f9e378dd0d19d` và issuer discovery `https://oidc.cloudflare.com/accounts/2c2e8dc932e70d94def326e364453244/federated`. Cloudflare công bố Federated Credentials open beta. Quyền chạy binding thật trên tài khoản Free và CPU của luồng mới vẫn cần nghiệm thu trên Worker DEV.
+- Cấu hình WIF dự kiến cố định subject `worker:26e7b21e2dd1416fa81f9e378dd0d19d`, execution `deployed`, audience `https://iam.googleapis.com/projects/335177231823/locations/global/workloadIdentityPools/nail-workers/providers/cloudflare-dev`. Chỉ principal đó được impersonate `nail-push-reader@nail--dev.iam.gserviceaccount.com`. Role tùy chỉnh chỉ có `datastore.entities.get`, `datastore.entities.list`, với IAM condition `resource.name == "projects/nail--dev/databases/(default)"`. Binding dùng scope Datastore và Cloudflare tái sử dụng access token ngắn hạn bên ngoài Worker. Chưa tạo IAM hay bật binding cloud.
+- D1 migration chỉ chạy local. Kiểm thử đồng hồ giả, Firestore Emulator và mock bao gồm thay đổi giờ, hủy/chuyển hóa đơn, khoản trễ, nhiều thiết bị, chéo UID, token sai, quyền ghi không được cấp cho client và retry/chống trùng. Chờ kiểm tra quyền ghi bị từ chối với service account thật, giới hạn truy vấn, tải cao trên Workers Free và iPhone PWA.
+
+### NOTI-03-CLOUD-A · DEV · 17/12/2026
+
+- Bật IAM API trên nail--dev với billing tắt. Tạo service account nail-push-worker-dev và custom role nailPushFirestoreReadDev gồm datastore.entities.get và datastore.entities.list, ràng buộc vào database (default). OAuth đọc DEV thành công; cập nhật và xóa trả 403. Khóa đi qua bộ nhớ vào Worker Secret, không tạo file. Sau rollback đã xác minh khóa bị vô hiệu hóa.
+- D1 áp dụng 0002 theo hướng cộng thêm, giữ subscription. Phiên bản d3f7310e-bda3-4def-8eca-2891084874e0 gửi và giải mã thực tế BOOKING_CREATED đúng một lần. Hai reminder chưa nhận trong cửa sổ thử. Mẫu tổng hợp 15 lượt có P50 3,487 ms và P99 11,917 ms, chưa tách cold/warm. OAuth mock đạt cache, refresh và vô hiệu cache khi gặp 401. Worker test 9 pass, 1 Emulator skip.
+- Đã rollback về dd7380d6-9a7b-4f93-803a-a3628cd591ac, khôi phục Cron dọn dẹp 15 20 * * *, giữ migration 0002 và dọn fixture Firestore, Auth, D1. Giữ Firebase Spark và Workers Free.
+- Khi nghiệm thu lại, đo riêng OAuth cold/warm, Cron và Web Push theo invocation. Xoay khóa bằng cách chuyển khóa mới qua stdin vào Secret, kiểm thử trước khi vô hiệu/xóa khóa cũ. Khi cần thu hồi khẩn cấp, vô hiệu khóa và gỡ IAM binding để chặn cả access token còn hiệu lực.
+
+### NOTI-03-PERF-FIX · Local · 17/12/2026
+
+- Lần thử Cloud trước chỉ có BOOKING_CREATED trong D1, hai fixture reminder dựa hoàn toàn vào Cron mới. Trigger bị rollback trước khi hết thời gian lan truyền tối đa 15 phút. Đây là nguyên nhân khả dĩ nhất. Nhóm Analytics 00:39 UTC có 15 invocation thành công, P50 3,487 ms và P99 11,917 ms; không có mẫu lúc 00:40. API log chi tiết trả 403 nên chưa xác minh event Cron và CPU từng bước.
+- Cron xử lý job đã xếp hàng trước, đối soát rồi xử lý thêm tối đa một lô. Mỗi lô tối đa 16, ưu tiên hạn gần nhất, không lấy job hết hạn. Đối soát nhìn trước 60 giây và giữ dung sai 120 giây. Giữ cache CryptoKey/OAuth, bỏ parse khóa lúc refresh, cache VAPID theo origin và giữ mã hóa riêng cho từng thông báo.
+- Local 12 pass, 1 Emulator skip; Cron giả lập gửi 25 job đến hạn trong một tick và xếp job phút tiếp theo. Wrangler dry-run đạt. Cloud vẫn ở bản rollback, không tạo khóa hoặc deploy.
+- Lần đo cloud sau phê duyệt cần xác nhận ít nhất hai Cron tick thực tế trước khi tạo fixture. Tách invocation OAuth cold, cache hit, refresh, Firestore read/query, D1, Cron và Web Push bằng fixture giả; đọc CPU và wall time ở trường riêng. Sau đó đo end-to-end theo tải đơn và dồn job, kiểm tra exceededCpu, số lượt đọc và job còn hạn.
+
+### NOTI-03-CLOUD-RETEST · DEV · 17/12/2026
+
+- Bản thử 79f05946-4166-4b51-bcc3-621130cd948c ghi nhận hai tick Cron đúng phiên bản trước khi tạo fixture, lúc 01:12 và 01:13 UTC. Analytics xác nhận lần thử trước rollback lúc 00:41 UTC, trước tick mới đầu tiên lúc 00:44 UTC trên bản đã rollback.
+- Nghiệp vụ PASS. Autopush nhận và giải mã 11 thông báo gồm một lịch mới và 10 reminder cùng hạn đủ hai loại. D1 xác nhận đổi giờ, hủy, mô phỏng chuyển hóa đơn, chống trùng và hết hạn. Đã dọn 29 tài liệu Firestore, 1 tài khoản Auth và dữ liệu D1 của fixture.
+- Biên CPU FAIL theo Wrangler tail. Cron 2 ms CPU lúc rỗng, tối đa 8 ms CPU và 9.923 ms wall khi có tải. RPC refresh lịch 1–6 ms CPU, deliver tối đa 14 ms CPU và 1.912 ms wall ở cùng invocation, reconcile tối đa 21 ms CPU và 4.389 ms wall. OAuth trao đổi thực tế đã hoạt động, chưa có phép đo tách riêng cache hit, cold hoặc làm mới vì hết hạn. Không dùng wall time thay CPU.
+- Đã rollback về dd7380d6-9a7b-4f93-803a-a3628cd591ac, phục hồi Cron dọn dẹp 15 20 * * * và thu hồi khóa DEV mới. Giữ migration, subscription, Spark và Workers Free.
+
+### NOTI-03-CPU-SPLIT · Local
+
+- Dùng Service Bindings loopback hiện có để Cron gọi AppointmentTask, sau đó tách mỗi trang đối soát và bước chuẩn bị gửi sang AppointmentWork RPC. Mỗi trang tối đa 10 lịch, tối đa 4 trang mỗi truy vấn logic và giữ giới hạn 40 lịch. Sau bước chuẩn bị, deliver vẫn đọc lại lịch từ Firestore và xác nhận lease, thiết bị, opt-in và TTL trước khi gửi. Không thêm Queue hoặc migration.
+- Wrangler dry-run và workerd smoke với nested RPC, D1 local, Firestore mock đạt. Node test đúng phạm vi 8 pass, 1 Emulator skip. Test race đổi giờ/hủy giữa hai RPC không gửi.
+- CPU process local trung bình mỗi phép đo, không tính wall time: OAuth cold 1,511 ms, warm 0,003 ms, refresh 0,833 ms, Firestore parse 10 docs 0,059 ms, SQLite transaction 30 upsert 0,025 ms, Web Push mã hóa 1,219 ms. OAuth, Firestore và provider dùng mock; SQLite là surrogate. Đây không phải CPU Workers Free, nên biên 7–8 ms còn chờ đo cloud theo RPC.
+- Với một UID bật đủ reminder, khoảng 4.320 Firestore reads tối thiểu/ngày và 7.200 lượt Cron/RPC quan sát được/ngày khi mỗi truy vấn trả một trang, chưa tính gửi, lịch dày hoặc thao tác app. Mỗi lần gửi đủ điều kiện giữ hai booking reads và một services query. Cron gọi tối đa 40 RPC trực tiếp mỗi tick. Workers Free không cần Queue mới hoặc phí bổ sung trong quota. D1 giới hạn 5 triệu rows read và 100.000 rows written/ngày, Firestore Standard free 50.000 reads/ngày dùng chung với app.
+- Chưa deploy hoặc tạo credential/tài nguyên. Bước nghiệm thu cần đo riêng reconcilePage, prepareDelivery, deliver và Cron ở tải dồn, đối chiếu số lượt đọc/ghi và kiểm tra max CPU cùng exceededCpu.
+
+### NOTI-03-CPU-SPLIT-CLOUD · DEV · 17/12/2026
+
+- Bản thử bad377aa-2fdf-4539-8075-2f92792e9640 chạy đủ hai tick Cron thực tế trước fixture. Wrangler tail ghi AppointmentTask và AppointmentWork thành invocation RPC riêng. Max/P95/P99 theo tail (ms, mẫu nhỏ): prepareDelivery 4/4/4, reconcilePage 12/12/12, reconcile 10/10/10, refresh 13/13/13, deliver 14/14/14. Analytics toàn phiên theo event: RPC 19,078/13,606/19,078 ms, Cron 12,621/12,621/12,621 ms, không ghi nhận exceededCpu trong mẫu. Không tách được OAuth cold, warm, refresh cloud.
+- Tải 25 reminder cùng hạn và 1 lịch mới. D1 ghi 26 job sent ở lần thử đầu, Autopush nhận và giải mã 17/26 gồm đủ ba loại. Job đổi giờ chuyển mốc, hủy và chuyển hóa đơn bị vô hiệu, không ghi nhận trùng hoặc gửi fixture hết hạn. Thay đổi đúng giữa hai RPC chỉ xác minh local. Dọn 59/59 tài liệu Firestore, 1/1 Auth và các hàng D1 giả lập.
+- Không đạt dưới 10 ms và không xác nhận giao đủ tải dồn. Giữ 0002, subscription, Spark và Free. Đã rollback dd7380d6-9a7b-4f93-803a-a3628cd591ac, trả lịch dọn dẹp 15 20 * * * và xác minh không còn khóa DEV hoạt động. Dừng tối ưu theo quyết định nghiệm thu.
+
+### RELEASE-PREP-01 · Hóa đơn DEV
+
+- Push mặc định tắt. Staging chỉ bật lại nếu chủ động đặt NAIL_PUSH_DEV_ENABLED=1 với origin Worker DEV hợp lệ. Giữ toàn bộ source và checkpoint Push. Build thử với URL Worker còn trong env và flag 0 xác nhận bundle và Service Worker không có UI, đăng ký subscription, endpoint hoặc handler Push.
+- Type-check, build Staging và 15 test Auth/PWA/config đạt. WebKit 390px kiểm tra logo, VietQR, PNG Web Share có user activation, hủy chia sẻ không tải file, PNG fallback và hiển thị lịch hẹn giả. Bundle DEV hiển thị Auth gate khi giả lập origin DEV và không gọi Worker. Logo trong build trùng SHA-256 với asset gốc. Quét source được Git quản lý, file chưa track không bị ignore và dist-staging không thấy dấu hiệu credential hoặc khóa JSON.
+- Sẵn sàng chờ phê duyệt deploy Firebase Hosting DEV. Cần nghiệm thu native Share Sheet, Photos và cài đặt/cập nhật PWA trên iPhone thật. Chưa deploy, commit hoặc push.
+
+### RELEASE-DEV-01 · Firebase Hosting DEV
+
+- Đã deploy riêng Hosting site nail--dev từ dist-staging đã nghiệm thu, build mxqwa8ml-4fb4f6. Kiểm tra live HTTP 200, manifest, toàn bộ JS và Service Worker trùng file local; WebKit hiển thị Auth gate, chạy kiểm tra cập nhật và đọc đúng build từ Service Worker active. Không thấy mã Push hoặc request Worker.
+- Đang chờ nghiệm thu iPhone thật. Không ghi Firestore, sửa Rules, deploy PROD, commit hoặc push.
+
+### VERCEL-CLEANUP-01 · Kiểm tra trước khi ngắt Git Integration
+
+- Đăng nhập lại Vercel CLI qua trình duyệt. API xác nhận tài khoản omega-cop, project nail-orange-ui liên kết omega-cop/Nail-OrangeUI, Production Branch main và Git deployments đang bật. Ignored Build Step hiện bỏ qua develop và ai-guard/*; lịch sử gần đây xác nhận các nhánh này bị CANCELED. Workflow Firebase Hosting DEV chỉ chạy khi push develop.
+- Domain nail-orange-ui.vercel.app trả HTTP 200 và deployment Production dpl_CLLvh5tMzKERfhT6emGfe7EkzS6y ở trạng thái READY. Project không có Deploy Hook và có sáu biến Firebase Web App cho Preview. Có thể ngắt repository ở cấp project để dừng deploy từ Git và giữ deployment/domain đang phục vụ. Chờ phê duyệt trước khi ngắt.
+- Người dùng xác nhận nghiệm thu iPhone build mxqwa8ml-4fb4f6. Build lại Staging cục bộ với Push tắt đối chiếu đủ 46 file sau khi quy đổi build ID, tên chunk, revision precache và tên biến trong bộ nạp Service Worker. Chín file chính trên DEV trùng byte với artifact đã nghiệm thu. Bản dựng không chứa dấu hiệu Worker Push. Không chạy lại QA.
+- Quét 396 file Git theo dõi hoặc chưa theo dõi và không bị ignore. Không thấy dấu hiệu credential, khóa JSON service account hoặc bản xuất dữ liệu khách hàng. .env.example chỉ có tên biến và giá trị rỗng. .env.local, .dev.vars và artifact được Git ignore. Source VietQR chứa thông tin nhận tiền đã hiển thị trên hóa đơn. Chưa stage, commit, push hay đổi cấu hình dịch vụ.
+
+### RELEASE-SYNC-01 · Checkpoint đồng bộ GitHub
+
+- Phê duyệt đồng bộ source hóa đơn đã nghiệm thu trên iPhone ở build DEV mxqwa8ml-4fb4f6 lên nhánh ai-guard/release-bill-01. Giữ logo gốc, VietQR động, Web Share và source Push tạm hoãn. Push mặc định tắt.
+- Dùng kết quả đối chiếu artifact và cấu hình Vercel từ VERCEL-CLEANUP-01. Nhánh thuộc bộ lọc bỏ qua build Vercel và nằm ngoài bộ lọc deploy Firebase Hosting DEV. Phạm vi chỉ gồm source và checkpoint.
+
+### PROJECT-WORKFLOW-01 · Đồng bộ source và nguồn phát hành
+
+- Bổ sung quy trình hai máy vào AGENTS.md. GitHub là nguồn chuẩn. Giữ cổng phê duyệt merge main và deploy PROD.
+- Dùng guard chung trong workflow Hosting DEV và predeploy DEV/PROD. Guard kiểm tra working tree sạch, tip GitHub của develop/main, môi trường, SHA PROD được người dùng duyệt và SHA-256 artifact. Metadata chứa SHA, build ID và đích build. Config CLI khác hoặc API trực tiếp vẫn có thể bỏ qua hook nếu tài khoản có quyền.
+- Type-check và 59/59 test local đạt. Fixture xác nhận source sạch đã đồng bộ được chấp nhận và chặn source bẩn, commit chưa push, sai đích, PROD thiếu phê duyệt và artifact bị sửa. Bắt đầu từ checkpoint 2b2afe3 trên ai-guard/release-bill-01. Build DEV nghiệm thu gần nhất là mxqwa8ml-4fb4f6. Giai đoạn này không phát hành build mới.

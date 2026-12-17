@@ -1,0 +1,10 @@
+{
+  "name": "nail-push-dev",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" },
+  "dependencies": {
+    "@block65/webcrypto-web-push": "2.0.0",
+    "jose": "6.3.1"
+  }
+}

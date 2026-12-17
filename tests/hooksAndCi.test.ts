@@ -482,7 +482,7 @@ describe('Trusted Review & CI/CD YAML verification', () => {
     const idxCi = stagingYaml.indexOf('npm ci --ignore-scripts');
     const idxTypecheck = stagingYaml.indexOf('npm run typecheck');
     const idxTest = stagingYaml.indexOf('npm test');
-    const idxBuild = stagingYaml.indexOf('vite build --mode staging --outDir dist-staging');
+    const idxBuild = stagingYaml.indexOf('node scripts/hosting-release.mjs build dev nail--dev');
     const idxDeploy = stagingYaml.indexOf('firebase deploy --only hosting --project nail--dev');
 
     assert.ok(idxCi > 0 && idxTypecheck > idxCi && idxTest > idxTypecheck);

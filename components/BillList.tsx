@@ -16,7 +16,6 @@ interface BillListProps {
   onEdit: (bill: Bill) => void;
   onDelete: (id: string) => ActionResult;
   onAddNew: () => void; // This will now serve as "Add New Bill"
-  shopName: string;
   billTheme: string;
   initialDate?: string | null;
   onClearTargetDate?: () => void;
@@ -120,7 +119,7 @@ function saleDay(date: string, businessZone: boolean) {
 }
 
 const BillList: React.FC<BillListProps> = ({ 
-    bills, onEdit, onDelete, onAddNew, shopName, billTheme, initialDate, onClearTargetDate,
+    bills, onEdit, onDelete, onAddNew, billTheme, initialDate, onClearTargetDate,
     bookings = [], onEditBooking, onDeleteBooking, onConvertToBill, onAddNewBooking, initialTab = 'bills', onTabChange,
     loadBill, businessZone = false, serverRepository = null, serverRefresh = 0, onReadError, onServerDelete
 }) => {
@@ -509,7 +508,7 @@ const BillList: React.FC<BillListProps> = ({
       </div>
 
       {viewingBill && (
-        <BillViewModal bill={viewingBill} onClose={() => setViewingBill(null)} shopName={shopName} billTheme={billTheme} />
+        <BillViewModal bill={viewingBill} onClose={() => setViewingBill(null)} billTheme={billTheme} />
       )}
       
       {/* Scroll To Top Button */}

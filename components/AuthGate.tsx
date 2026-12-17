@@ -5,6 +5,7 @@ import ManicureLoading from './ManicureLoading';
 import { usingCloudData, usingDataEmulator, usingProduction, usingStaging } from '../lib/firebase';
 import { SessionDraftContext } from '../hooks/useSessionDraft';
 import { useUpdateBlocker } from '../lib/pwaUpdate';
+import { listenForBookingPush } from '../lib/pushDev';
 import {
   authErrorMessage,
   linkPassword,
@@ -356,6 +357,7 @@ function SignedInApp({ user, locked, retry, ...actions }: AuthActions & {
           hasGoogle: user.providerData.some(provider => provider.providerId === 'google.com'),
           googlePhotoUrl: user.providerData.find(provider => provider.providerId === 'google.com')?.photoURL,
           hasPassword: user.providerData.some(provider => provider.providerId === 'password'),
+          pushAccount: __NAIL_PUSH_DEV_ORIGIN__ ? user : undefined,
           busy: actions.busy,
           notice: actions.notice,
           clearNotice: actions.clearNotice,
@@ -370,6 +372,7 @@ function SignedInApp({ user, locked, retry, ...actions }: AuthActions & {
 }
 
 export default function AuthGate() {
+  useEffect(listenForBookingPush, []);
   const [session, setSession] = useState<AuthSession>({ status: 'restoring' });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
