@@ -734,3 +734,9 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 - PR #21 vào develop qua verify, merge tại 700f107d8f668ed01c0382eba7324637c6f032bc. Sửa Hosting guard để nhận URL chính xác của repo có hoặc không có hậu tố .git, phù hợp actions/checkout. Source UI và nghiệp vụ trùng checkpoint 2b2afe3.
 - Workflow Firebase Hosting DEV 50050616077 đạt. Build mxrix01q-e4d4a3 khớp SHA develop, đúng nail--dev; chín file chính trả HTTP 200 và khớp SHA-256. WebKit hiển thị Email/Mật khẩu và Google, Service Worker active trả đúng build ID, không gọi Push Worker. Smoke test không đăng nhập tài khoản.
 - PR #22 develop vào main mở tại SHA nguồn 700f107d8f668ed01c0382eba7324637c6f032bc, verify 50050931553 đạt. Chờ phê duyệt merge main. Sau merge phải xác nhận SHA thực tế của main và lấy phê duyệt SHA đó trước khi deploy PROD. Checkpoint này lưu trên nhánh đồng bộ riêng để giữ nguyên ứng viên đã qua CI.
+
+### RELEASE-PROD-01B/01C · Firebase Hosting Production
+
+- PR #22 qua verify và merge main tại 2a6c9650a9659f21aa3ee97cf9668a9457291594. Cây source trùng develop 700f107d8f668ed01c0382eba7324637c6f032bc. Người dùng duyệt build và deploy đúng SHA main.
+- Hosting nail--prod phát hành build mxrj6p4s-2b4d19, version 3db8f30cf5a7c2cf, release 1797510304878000. Điểm rollback chỉ Hosting là version 3be9d6850a7e3eec, release 1797297146035000 của trang đăng nhập trước đó, không có build ID PWA.
+- Guard kiểm tra SHA, đúng project và hash 42 file. Live HTTP 200, metadata, chín file chính, manifest và cache headers khớp. WebKit kiểm tra Auth gate Email/Mật khẩu và Google, Service Worker active và truy vấn cập nhật đúng build ID, không gọi Push Worker. Kiểm tra Auth chỉ đọc xác nhận hai phương thức bật và có một tài khoản đủ claim productionUser. Chưa đăng nhập tài khoản thật hoặc đọc workspace bằng phiên người dùng. Chờ nghiệm thu iPhone. Không cần rollback.
