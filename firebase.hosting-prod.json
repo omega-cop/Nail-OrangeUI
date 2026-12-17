@@ -2,11 +2,11 @@
   "hosting": {
     "site": "nail--prod",
     "public": "dist-prod",
-    "predeploy": "node scripts/requireProdProject.ts",
+    "predeploy": "node scripts/hosting-release.mjs predeploy prod",
     "ignore": ["**/.*", "**/node_modules/**"],
     "headers": [
       {
-        "regex": "^[\\\\/]([^.]*|index\\.html|sw\\.js|manifest\\.webmanifest|pwa-brand-[^\\\\/]+\\.png)$",
+        "regex": "^[\\\\/]([^.]*|index\\.html|sw\\.js|manifest\\.webmanifest|build-metadata\\.json|pwa-brand-[^\\\\/]+\\.png)$",
         "headers": [{ "key": "Cache-Control", "value": "no-cache, must-revalidate" }]
       },
       {

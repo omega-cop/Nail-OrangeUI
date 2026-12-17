@@ -722,3 +722,9 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 
 - Phê duyệt đồng bộ source hóa đơn đã nghiệm thu trên iPhone ở build DEV mxqwa8ml-4fb4f6 lên nhánh ai-guard/release-bill-01. Giữ logo gốc, VietQR động, Web Share và source Push tạm hoãn. Push mặc định tắt.
 - Dùng kết quả đối chiếu artifact và cấu hình Vercel từ VERCEL-CLEANUP-01. Nhánh thuộc bộ lọc bỏ qua build Vercel và nằm ngoài bộ lọc deploy Firebase Hosting DEV. Phạm vi chỉ gồm source và checkpoint.
+
+### PROJECT-WORKFLOW-01 · Đồng bộ source và nguồn phát hành
+
+- Bổ sung quy trình hai máy vào AGENTS.md. GitHub là nguồn chuẩn. Giữ cổng phê duyệt merge main và deploy PROD.
+- Dùng guard chung trong workflow Hosting DEV và predeploy DEV/PROD. Guard kiểm tra working tree sạch, tip GitHub của develop/main, môi trường, SHA PROD được người dùng duyệt và SHA-256 artifact. Metadata chứa SHA, build ID và đích build. Config CLI khác hoặc API trực tiếp vẫn có thể bỏ qua hook nếu tài khoản có quyền.
+- Type-check và 59/59 test local đạt. Fixture xác nhận source sạch đã đồng bộ được chấp nhận và chặn source bẩn, commit chưa push, sai đích, PROD thiếu phê duyệt và artifact bị sửa. Bắt đầu từ checkpoint 2b2afe3 trên ai-guard/release-bill-01. Build DEV nghiệm thu gần nhất là mxqwa8ml-4fb4f6. Giai đoạn này không phát hành build mới.

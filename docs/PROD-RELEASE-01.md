@@ -5,9 +5,11 @@ Firebase Hosting Production dùng site `nail--prod` và cấu hình `firebase.ho
 ## Cổng release
 
 - Cấu hình Web App cục bộ dùng `NAIL_PROD_PROJECT_ID`, `NAIL_PROD_AUTH_DOMAIN`, `NAIL_PROD_API_KEY`, `NAIL_PROD_MESSAGING_SENDER_ID`, `NAIL_PROD_APP_ID` và `NAIL_PROD_STORAGE_BUCKET` để trống. Giá trị thực tế lưu trong `.env.nail-prod.local`.
-- Build bằng `npm run build -- --mode nail-prod` từ commit đã qua CI. Xác minh Web App PROD, origin, manifest, service worker, build ID và danh sách tài nguyên. Build PROD chỉ mount workspace Firestore.
+- Sau khi người dùng duyệt triển khai SHA cụ thể, đặt `NAIL_PROD_APPROVED_SHA` bằng SHA đó trong phiên shell dùng cho cả build và deploy. Từ working tree sạch tại tip `main` trên GitHub đã qua CI, chạy `node scripts/hosting-release.mjs build prod nail--prod`. Luồng Hosting dùng `firebase deploy --only hosting --project nail--prod --config firebase.hosting-prod.json`. Hook đối chiếu lại SHA đã duyệt, project đích, build ID và SHA-256 từng file với `build-metadata.json`. Xác minh Web App PROD, origin, manifest, service worker, build ID và danh sách tài nguyên. Build PROD chỉ mount workspace Firestore.
 - Dùng bộ Rules từ `node scripts/composeFirestoreV2.ts .firebase/firestore.prod.rules --prod-users` và `firebase.firestore-prod.json`, với đích duy nhất là `nail--prod`. Kiểm tra cách ly UID và từ chối khi thiếu phiên, email xác minh hoặc claim. Chờ indexes `READY` trước khi mở truy cập.
 - Xác nhận phiên bản Firebase Hosting trước release và giữ phiên bản này để rollback. Đọc lại dữ liệu từ Firestore, đối chiếu với checkpoint của lượt migration đã duyệt, rồi cấp `productionUser` duy nhất cho tài khoản được duyệt. Smoke test dùng lượt đọc, dữ liệu nghiệp vụ giữ nguyên.
+
+Biến phê duyệt ghi nhận SHA đã được người dùng duyệt trong quy trình vận hành. Quyền deploy hiện có vẫn do Firebase kiểm soát. Người có quyền Hosting có thể bỏ qua hook nếu dùng config khác hoặc gọi API trực tiếp. Metadata dùng để truy xuất và đối chiếu artifact, không phải chữ ký độc lập.
 
 ## Rollback
 

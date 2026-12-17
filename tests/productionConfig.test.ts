@@ -38,7 +38,7 @@ test('Production origins fail closed and Firebase bootstrap config is independen
   assert.deepEqual(config('firebase.firestore-prod-bootstrap.json'), { firestore: { database: '(default)', rules: 'firestore.prod-deny-all.rules', predeploy: hook } });
   const hosting = config('firebase.hosting-prod.json').hosting;
   assert.equal(hosting.site, PROD_PROJECT_ID);
-  assert.equal(hosting.predeploy, hook);
+  assert.equal(hosting.predeploy, 'node scripts/hosting-release.mjs predeploy prod');
   assert.deepEqual(config('firestore.prod.indexes.json').indexes, config('firestore.indexes.json').indexes);
   for (const project of ['', 'nail--dev', 'demo-nail-orangeui', PROD_PROJECT_ID]) {
     const result = spawnSync(process.execPath, [guard], { env: { ...process.env, GCLOUD_PROJECT: project } });
