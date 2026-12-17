@@ -26,6 +26,7 @@ import { firebaseApp, iphoneEmulatorOrigin, usingCloudData, usingDataEmulator, u
 import { PROD_ACCESS_CLAIM } from './firebaseConfig';
 import { googleProvider } from './googleProvider';
 import { runPasswordLink, type PasswordLinkStage } from './passwordLink';
+import { pushDevEnabled, revokeDevPush } from './pushDev';
 
 const auth = initializeAuth(firebaseApp, {
   persistence: [browserLocalPersistence, browserSessionPersistence],
@@ -98,6 +99,9 @@ export function watchAuthSession(publish: (session: AuthSession) => void, retry?
 
   const unsubscribe = onIdTokenChanged(auth, user => {
     if (user !== previousUser) {
+      if (pushDevEnabled && previousUser && user?.uid !== previousUser.uid) {
+        void revokeDevPush(previousUser, false).catch(() => {});
+      }
       previousUser = user;
       expiration = 0;
       publish({ status: 'restoring' });
@@ -226,6 +230,14 @@ export async function refreshVerification(user: Account) {
 export async function signOutAccount(user: Account) {
   requireCurrentUser(user);
   const tabOnly = sessionStorage.getItem(tabAccountKey) === user.uid;
+  if (pushDevEnabled) {
+    const deadline = AbortSignal.timeout(2500);
+    await Promise.race([
+      revokeDevPush(user).catch(() => {}),
+      new Promise<void>(resolve => deadline.addEventListener('abort', () => resolve(), { once: true })),
+    ]);
+    requireCurrentUser(user);
+  }
   await signOut(auth);
   if (tabOnly) {
     sessionStorage.removeItem(tabAccountKey);

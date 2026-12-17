@@ -2,7 +2,7 @@
   "hosting": {
     "site": "nail--prod",
     "public": "dist-prod-google-login",
-    "predeploy": "node scripts/requireProdProject.ts",
+    "predeploy": "node scripts/hosting-release.mjs predeploy prod-login",
     "headers": [
       {
         "source": "**",

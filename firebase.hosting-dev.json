@@ -2,6 +2,7 @@
   "hosting": {
     "site": "nail--dev",
     "public": "dist-staging",
+    "predeploy": "node scripts/hosting-release.mjs predeploy dev",
     "ignore": ["**/.*", "**/node_modules/**"],
     "headers": [
       {
@@ -9,7 +10,7 @@
         "headers": [{ "key": "Cache-Control", "value": "no-cache, must-revalidate" }]
       },
       {
-        "regex": "^[\\\\/](index\\.html|sw\\.js|manifest\\.webmanifest|pwa-dev-[^\\\\/]+\\.png)$",
+        "regex": "^[\\\\/](index\\.html|sw\\.js|manifest\\.webmanifest|build-metadata\\.json|pwa-dev-[^\\\\/]+\\.png)$",
         "headers": [{ "key": "Cache-Control", "value": "no-cache, must-revalidate" }]
       },
       {

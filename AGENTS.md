@@ -2,10 +2,17 @@
 
 ## Phạm vi và phê duyệt
 
-- Kiểm tra `git status --short --branch` trước khi làm. Chỉ làm trên `develop` và Firebase DEV `nail--dev`. Giữ thay đổi chưa commit của người dùng. Branch `main`, Production và dữ liệu thật nằm ngoài phạm vi hiện tại.
+- Mặc định làm trên `develop` và Firebase DEV `nail--dev`. Dùng nhánh công việc riêng khi được duyệt. Giữ thay đổi chưa commit của người dùng. Chỉ merge `main` hoặc deploy PROD khi người dùng phê duyệt riêng. Dữ liệu thật nằm ngoài phạm vi mặc định.
 - Chỉ triển khai giai đoạn đã được duyệt. Báo cáo vấn đề cần sửa khi yêu cầu chỉ là review. Cần phê duyệt trước khi commit, push, merge, deploy Vercel, áp dụng Firestore Rules lên cloud hoặc thay đổi cấu hình dịch vụ. Push có thể tự kích hoạt Vercel Preview.
 - Giữ giao diện và hành vi nghiệp vụ hiện có. Không tự xóa Local Storage, ghi đè dữ liệu người dùng, tự nhập dữ liệu legacy hoặc chạy `npm audit fix --force`.
 - Với STAGING-01, dùng [workflow Firebase Hosting DEV](docs/STAGING.md) cho `develop` và site `nail--dev`. Giữ Spark. Chỉ bật deploy sau khi quyền tester đã được duyệt và nghiệm thu. Vercel cũ bỏ qua `develop`, Production được xử lý ở giai đoạn riêng.
+
+## Đồng bộ source giữa hai máy
+
+- GitHub là nguồn source chuẩn. Đầu phiên kiểm tra `git status --short --branch`, nhánh, local HEAD và HEAD trên GitHub qua `git ls-remote origin`. Đối chiếu checkpoint trước khi sửa. Giữ thay đổi cục bộ khi hai máy lệch nhau và xử lý khác biệt trước khi tiếp tục.
+- Trước khi push, đọc workflow và bộ lọc auto-deploy áp dụng cho nhánh, rà staged diff và chỉ đồng bộ source, tài liệu hợp lệ. Giữ credential, dữ liệu khách hàng và backup nhạy cảm ngoài commit.
+- Cuối phiên, cập nhật checkpoint và đồng bộ cả WIP lên nhánh an toàn đã được duyệt. Xác minh local HEAD khớp remote và báo cáo nhánh, SHA, build ID nếu có, checkpoint và trạng thái working tree.
+- Firebase Hosting chỉ phát hành từ working tree sạch ở commit đã đồng bộ đúng nhánh phát hành trên GitHub. Dùng guard trong workflow DEV hoặc quy trình PROD đã duyệt. Đối chiếu SHA và build ID trong `build-metadata.json` trước khi phát hành.
 
 ## Cách làm việc
 
