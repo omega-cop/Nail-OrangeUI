@@ -728,3 +728,9 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 - Bổ sung quy trình hai máy vào AGENTS.md. GitHub là nguồn chuẩn. Giữ cổng phê duyệt merge main và deploy PROD.
 - Dùng guard chung trong workflow Hosting DEV và predeploy DEV/PROD. Guard kiểm tra working tree sạch, tip GitHub của develop/main, môi trường, SHA PROD được người dùng duyệt và SHA-256 artifact. Metadata chứa SHA, build ID và đích build. Config CLI khác hoặc API trực tiếp vẫn có thể bỏ qua hook nếu tài khoản có quyền.
 - Type-check và 59/59 test local đạt. Fixture xác nhận source sạch đã đồng bộ được chấp nhận và chặn source bẩn, commit chưa push, sai đích, PROD thiếu phê duyệt và artifact bị sửa. Bắt đầu từ checkpoint 2b2afe3 trên ai-guard/release-bill-01. Build DEV nghiệm thu gần nhất là mxqwa8ml-4fb4f6. Giai đoạn này không phát hành build mới.
+
+### RELEASE-PROD-01A · Tích hợp DEV và chuẩn bị PROD
+
+- PR #21 vào develop qua verify, merge tại 700f107d8f668ed01c0382eba7324637c6f032bc. Sửa Hosting guard để nhận URL chính xác của repo có hoặc không có hậu tố .git, phù hợp actions/checkout. Source UI và nghiệp vụ trùng checkpoint 2b2afe3.
+- Workflow Firebase Hosting DEV 50050616077 đạt. Build mxrix01q-e4d4a3 khớp SHA develop, đúng nail--dev; chín file chính trả HTTP 200 và khớp SHA-256. WebKit hiển thị Email/Mật khẩu và Google, Service Worker active trả đúng build ID, không gọi Push Worker. Smoke test không đăng nhập tài khoản.
+- PR #22 develop vào main mở tại SHA nguồn 700f107d8f668ed01c0382eba7324637c6f032bc, verify 50050931553 đạt. Chờ phê duyệt merge main. Sau merge phải xác nhận SHA thực tế của main và lấy phê duyệt SHA đó trước khi deploy PROD. Checkpoint này lưu trên nhánh đồng bộ riêng để giữ nguyên ứng viên đã qua CI.
