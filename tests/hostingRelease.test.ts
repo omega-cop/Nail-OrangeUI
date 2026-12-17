@@ -9,7 +9,7 @@ test('Hosting guard checks Git provenance, target, Production approval and artif
   const temp = mkdtempSync(path.join(tmpdir(), 'nail-hosting-'));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const root = path.join(temp, 'work');
-  const remote = path.join(temp, 'remote.git');
+  const remote = path.join(temp, 'remote');
   mkdirSync(root);
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   git('init', '--bare', remote);
@@ -23,7 +23,7 @@ test('Hosting guard checks Git provenance, target, Production approval and artif
   const script = 'scripts/hosting-release.mjs';
   const source = readFileSync(new URL('../scripts/hosting-release.mjs', import.meta.url), 'utf8');
   writeFileSync(path.join(root, script), source.replace(
-    "'https://github.com/omega-cop/Nail-OrangeUI.git'", JSON.stringify(git('remote', 'get-url', 'origin')),
+    "'https://github.com/omega-cop/Nail-OrangeUI'", JSON.stringify(git('remote', 'get-url', 'origin')),
   ));
   writeFileSync(path.join(root, '.gitignore'), 'node_modules/\ndist-staging/\n');
   git('add', '.');

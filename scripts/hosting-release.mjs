@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const repo = 'https://github.com/omega-cop/Nail-OrangeUI.git';
+const repo = 'https://github.com/omega-cop/Nail-OrangeUI';
 const targets = {
   dev: { branch: 'develop', project: 'nail--dev', mode: 'staging', output: 'dist-staging' },
   prod: { branch: 'main', project: 'nail--prod', mode: 'nail-prod', output: 'dist-prod' },
@@ -23,7 +23,8 @@ function git(...args) {
 
 function checkSource(target) {
   assert.equal(git('status', '--porcelain', '--untracked-files=all'), '', 'Working tree must be clean.');
-  assert.equal(git('remote', 'get-url', 'origin'), repo, 'origin must point to the Nail-OrangeUI GitHub repository.');
+  const origin = git('remote', 'get-url', 'origin');
+  assert(origin === repo || origin === repo + '.git', 'origin must point to the Nail-OrangeUI GitHub repository.');
   const sha = git('rev-parse', 'HEAD');
   const ref = `refs/heads/${target.branch}`;
   // Read the live branch tip so stale tracking refs cannot authorize a release.
