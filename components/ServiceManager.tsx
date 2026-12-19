@@ -1,3 +1,4 @@
+import Icon3D from './Icon3D';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import type { PredefinedService, ServiceCategory, PriceVariant } from '../types';
 import { PencilIcon, TrashIcon, PlusIcon, Bars2Icon } from './icons';
@@ -339,7 +340,10 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                             </div>
                         );
                     }) : (
-                        <div className="p-8 text-center text-text-light">Không có dịch vụ nào trong danh mục này.</div>
+                        <div className="p-8 text-center text-text-light">
+                            <Icon3D name="service" size={80} className="mx-auto mb-3" />
+                            Không có dịch vụ nào trong danh mục này.
+                        </div>
                     )}
                 </div>
 
@@ -384,7 +388,10 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                             );
                         }) : (
                              <tr>
-                                <td colSpan={5} className="p-8 text-center text-text-light">Không có dịch vụ nào trong danh mục này.</td>
+                                <td colSpan={5} className="p-8 text-center text-text-light">
+                                    <Icon3D name="service" size={80} className="mx-auto mb-3" />
+                                    Không có dịch vụ nào trong danh mục này.
+                                </td>
                             </tr>
                         )}
                         </tbody>
@@ -425,7 +432,10 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                         </div>
                     </div>
                 )) : (
-                     <div className="p-8 text-center text-text-light">Chưa có loại dịch vụ nào.</div>
+                     <div className="p-8 text-center text-text-light">
+                         <Icon3D name="service" size={80} className="mx-auto mb-3" />
+                         Chưa có loại dịch vụ nào.
+                     </div>
                 )}
              </div>
 
@@ -467,7 +477,10 @@ const ServiceManager: React.FC<ServiceManagerProps> = ({
                             </tr>
                         )) : (
                             <tr>
-                                <td colSpan={3} className="p-8 text-center text-text-light">Chưa có loại dịch vụ nào.</td>
+                                <td colSpan={3} className="p-8 text-center text-text-light">
+                                    <Icon3D name="service" size={80} className="mx-auto mb-3" />
+                                    Chưa có loại dịch vụ nào.
+                                </td>
                             </tr>
                         )}
                     </tbody>

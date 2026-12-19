@@ -728,3 +728,46 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 - Bổ sung quy trình hai máy vào AGENTS.md. GitHub là nguồn chuẩn. Giữ cổng phê duyệt merge main và deploy PROD.
 - Dùng guard chung trong workflow Hosting DEV và predeploy DEV/PROD. Guard kiểm tra working tree sạch, tip GitHub của develop/main, môi trường, SHA PROD được người dùng duyệt và SHA-256 artifact. Metadata chứa SHA, build ID và đích build. Config CLI khác hoặc API trực tiếp vẫn có thể bỏ qua hook nếu tài khoản có quyền.
 - Type-check và 59/59 test local đạt. Fixture xác nhận source sạch đã đồng bộ được chấp nhận và chặn source bẩn, commit chưa push, sai đích, PROD thiếu phê duyệt và artifact bị sửa. Bắt đầu từ checkpoint 2b2afe3 trên ai-guard/release-bill-01. Build DEV nghiệm thu gần nhất là mxqwa8ml-4fb4f6. Giai đoạn này không phát hành build mới.
+
+### UI-UPGRADE-02A · Tích hợp icon 3D
+
+- Đã tích hợp đủ tám WebP gốc qua `Icon3D` trong worktree riêng `ai-guard/ui-upgrade-02a` từ `origin/develop` tại `700f107`. Giữ nguyên working tree ADMIN-MINI-01, logic xếp hạng và cơ chế Push.
+- Type-check, build PWA local `mxu7cqes-666c9a` và `git diff --check` đạt. Edge và WebKit qua 320, 375, 390, 430 và 1440 px với dữ liệu giả, gồm trạng thái trống, Top 3 và hộp thoại lịch hẹn giả lập. Chờ nghiệm thu trực quan. Chưa commit, push hoặc deploy.
+
+### UI-UPGRADE-02A-FIX-02 · Phản hồi sau khi tạo hóa đơn
+
+- Mở chi tiết theo ID đã lưu và hiện toast sau khi xác nhận tạo mới. Giữ luồng sửa, chuyển lịch và xuất ảnh. Không đọc thêm Firestore để mở chi tiết.
+- Edge và WebKit đạt ở 320, 390 và 1440 px với dữ liệu giả. Kiểm tra chờ xác nhận, thất bại, submit liên tiếp, ID, toast, giảm chuyển động, đóng hộp thoại và tải PNG. Type-check, PWA local `mxu8chgg-7bfc6a` và `git diff --check` đạt. Chờ nghiệm thu iPhone thật. Chưa commit, push hoặc deploy.
+
+### UI-UPGRADE-02A-FIX-03 · Toast khi sửa và xóa hóa đơn
+
+- Dùng lại toast sau xác nhận sửa hoặc xóa. Kiểm tra thành công, lỗi ghi, hủy xóa và luồng tạo trên Edge (Chromium) và WebKit ở 390 px với dữ liệu cục bộ. Type-check, PWA local mxu8kniv-0e7c44 và git diff --check đạt. Chờ nghiệm thu localhost. Chưa commit, push hoặc deploy.
+
+### UI-UPGRADE-02A-FIX-04 · Input giảm giá
+
+- Giảm giá 0 hiển thị ô trống với placeholder 0. Chuẩn hóa số 0 đầu cho VNĐ và %, giữ nguyên giá trị số khi tính và lưu.
+- Edge và WebKit tại 390 px đạt ca nhập, xóa, chèn số có 0 đầu, đổi đơn vị, mở lại và kiểm tra tổng tiền. Type-check và git diff --check đạt. Chờ nghiệm thu localhost.
+
+### UI-UPGRADE-02A-FIX-05 · Âm thanh khi tạo hóa đơn
+
+- MP3 gốc khớp byte và có trong precache PWA. Mở khóa Web Audio lúc gửi form, chỉ phát sau xác nhận tạo mới. Edge xác minh phát thật; WebKit Windows thiếu AudioContext nên kiểm tra luồng bằng giả lập. Chờ nghiệm thu iPhone PWA.
+- Type-check, PWA local mxu9af0s-c79269 và git diff --check đạt. Chưa commit, push hoặc deploy.
+
+### UI-UPGRADE-02A-FIX-06 · Toast dùng chung
+
+- Áp dụng SuccessToast cho lịch hẹn, khách hàng, dịch vụ, danh mục và cài đặt sau xác nhận ghi. Giữ điều hướng, hộp thoại và phạm vi âm thanh Cashier.
+- Edge và WebKit ở 390 px đạt các ca thành công, lỗi ghi giả lập và hủy. Regression hóa đơn, giảm giá và Cashier đạt trên Edge. Type-check, PWA local mxu9kl39-ed2a6a và git diff --check đạt. Chưa commit, push hoặc deploy.
+
+### UI-UPGRADE-02B · Dừng trước phát hành DEV
+
+- Baseline local và GitHub develop cùng 700f107d8f668ed01c0382eba7324637c6f032bc. Ruleset yêu cầu PR và check verify. Pipeline DEV đang bật. Site hiện phục vụ build mxrix01q-e4d4a3 của baseline.
+- Lỗi chặn phát hành tái hiện bằng fixture cục bộ: khi chuyển lịch hẹn, lỗi ghi lúc xóa lịch nguồn để lại hóa đơn đã tạo. Nhấn Lưu lần hai tạo hóa đơn thứ hai, lịch nguồn vẫn còn. Cần xử lý chuyển lịch an toàn khi retry trước khi tiếp tục phát hành.
+- Local type-check, PWA mxu9kl39-ed2a6a, git diff --check và 59/59 test đạt. Bundle JS chính gzip 295.102 → 334.879 byte. Cả hai build cùng cảnh báo Vite 500 kB. Candidate precache thêm MP3 80.248 byte.
+- Nguồn MP3: [som_matricula · u_oepgi4ep3v](https://pixabay.com/sound-effects/som-matricula-464025/), [Pixabay Content License](https://pixabay.com/service/license-summary/). Asset dùng làm phản hồi trong ứng dụng. Chưa đồng bộ WIP, chưa tạo PR, deploy hoặc ghi thử DEV; ADMIN-MINI-01 được giữ riêng.
+
+### UI-UPGRADE-02B · Sửa P0 chuyển lịch thành hóa đơn
+
+- Tái hiện trên baseline 700f107: xóa lịch ghi lỗi nhưng form báo xong, reload thấy lại lịch và chuyển lần nữa tạo hóa đơn thứ hai. UI Upgrade làm lỗi lộ ngay khi retry trong form do đã trả false khi xóa thất bại.
+- Local Storage dùng một snapshot hóa đơn/lịch theo UID, ghi nguyên tử bằng một setItem và khóa Web Locks giữa các tab. Hai khóa cũ chỉ dùng đọc nếu chưa có snapshot. Không xóa hay gộp hóa đơn tồn tại. Firestore giữ transaction DB-05/DB-07 và ID đích theo lịch, giữ mã thao tác cho cùng bản nhập qua reload trong phiên tab. Phản hồi thành công chỉ hiện sau xác nhận và không phát lại cho chuyển đổi đã hoàn tất.
+- Edge/WebKit 390 px đạt ghi lỗi, mất xác nhận, reload, offline, submit liên tục, hai tab và doanh thu mẫu. Edge đạt popup đúng ID, Cashier một lần, tải PNG và regression tạo hóa đơn/giảm giá. Unit 65/65, Firebase Emulator v2 16/16, type-check, PWA local mxua938c-7733b2 và git diff --check đạt.
+- Trong phần tăng 39,8 kB gzip trước P0, bỏ thử tám WebP nhúng khỏi JS giảm khoảng 38,6 kB. MP3 là asset riêng 80,2 kB. Không tối ưu bundle trong đợt này. Chờ nghiệm thu localhost, chưa commit, push, PR, deploy hoặc ghi DEV/PROD.

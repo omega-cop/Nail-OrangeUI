@@ -205,7 +205,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
           },
           workbox: {
              ...(staging ? { cacheId: 'nail-staging' } : {}),
-             globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+             globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}', '**/cashier-success-*.mp3'],
              globIgnores: ['**/pwa-update-*.js'],
              importScripts: [workerFile],
              clientsClaim: true,

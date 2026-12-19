@@ -1,3 +1,4 @@
+import { convertedBillId } from './bookingConversion.ts';
 import { beforeAuthStateChanged, onIdTokenChanged, type Auth, type User } from 'firebase/auth';
 import {
   Timestamp, collection, doc, documentId, getDocFromServer, getDocsFromServer, onSnapshot, query, where, runTransaction,
@@ -26,6 +27,7 @@ export interface WriteAttempt {
   // Workspace revision observed before the first possible business commit.
   publicationBase?: number;
   sourceVersion?: string;
+  conversionReplay?: boolean;
 }
 export type BillSummary = Omit<Bill, 'items'>;
 export type BookingSummary = Omit<Booking, 'items'>;
@@ -717,7 +719,7 @@ export class FirestoreV2Repository {
 
   async convertBooking(key: string, expected: Revision, operationId: string = crypto.randomUUID(),
     attempt: WriteAttempt = {}, draft?: Draft<'bills'>) {
-    const id = 'booking_' + key;
+    const id = convertedBillId(key);
     return this.execute(async op => {
       await this.checkOnline(op);
       const target = this.ref('bills', id);
@@ -743,7 +745,10 @@ export class FirestoreV2Repository {
         const [booking, existing] = await Promise.all([
           this.readDocument(this.ref('bookings', key)), this.readDocument(target),
         ]);
-        if (!booking.exists() && existing.exists() && confirmed(existing)) return id;
+        if (!booking.exists() && existing.exists() && confirmed(existing)) {
+          attempt.conversionReplay = true;
+          return id;
+        }
         checkSource(booking, existing);
         requireData(draft.customerId === booking.get('customerId'), 'Không thể đổi liên kết khách hàng khi chuyển lịch hẹn.');
         await this.stageDraft(operationId, { group: 'bills', target: id,
@@ -751,10 +756,10 @@ export class FirestoreV2Repository {
         }, op);
       }
       try {
-        await this.publish(op, async (tx, marker) => {
+        attempt.conversionReplay = await this.publish(op, async (tx, marker) => {
           const source = this.ref('bookings', key);
           const [booking, existing] = await Promise.all([tx.get(source), tx.get(target)]);
-          if (!booking.exists() && existing.exists() && confirmed(existing)) return;
+          if (!booking.exists() && existing.exists() && confirmed(existing)) return true;
           if (draft) checkSource(booking, existing);
           else if (existing.exists() || !booking.exists() || !matches(booking, expected)) throw recovering ? offline(true) : conflict();
           const { bookingCreatedAt, ...data } = booking.data()!;
@@ -769,12 +774,14 @@ export class FirestoreV2Repository {
           this.advance(tx, marker);
           op.check();
           attempt.publicationBase ??= marker.data()?.revision ?? 0;
+          return false;
         });
       } catch (error) {
         if (sdkCode(error) !== 'permission-denied') throw error;
         const existing = await this.readDocument(target);
         const source = await this.readDocument(this.ref('bookings', key));
         if (source.exists() || !existing.exists() || !confirmed(existing)) throw error;
+        attempt.conversionReplay = true;
       }
       return id;
     });

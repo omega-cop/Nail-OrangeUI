@@ -1,5 +1,5 @@
-
 import React, { useState, useMemo, type CSSProperties } from 'react';
+import Icon3D from './Icon3D';
 import type { Bill } from '../types';
 import { formatCurrency, formatCompactCurrency } from '../utils/dateUtils';
 import { businessDate } from '../lib/data/businessDates';
@@ -124,9 +124,12 @@ const RevenueCalendar: React.FC<RevenueCalendarProps> = ({ bills, onBack, onSele
 
       <div className="bg-surface p-4 sm:p-6 rounded-lg shadow-sm">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="order-2 sm:order-1 text-center sm:text-left">
+              <div className="order-2 flex items-center gap-2 sm:order-1">
+                <Icon3D name="revenue" size={48} />
+                <div className="text-center sm:text-left">
                   <h3 className="text-xs sm:text-sm font-medium text-text-light">Tổng Doanh Thu Tháng</h3>
                   <p className="text-2xl sm:text-3xl font-bold text-primary">{formatCurrency(totalMonthRevenue)}</p>
+                </div>
               </div>
 
               <div className="order-1 sm:order-2 flex w-full flex-col items-end gap-1 sm:w-auto">
