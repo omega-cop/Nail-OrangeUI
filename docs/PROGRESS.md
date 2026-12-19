@@ -785,3 +785,10 @@ Người dùng nghiệm thu task tạo `nail-design-system`. Đã cài bốn ski
 - Preflight chỉ đọc: 42 artifact PROD và 47 artifact DEV khớp SHA-256. Firebase PROD Web App và cấu hình local khớp; auth persistence giữ nguyên, có một tài khoản enabled, email xác minh và productionUser. Rules live khớp cấu hình repo, hai indexes READY, billing tắt. Không cần migration. Quyền Hosting và API Keys cho CLI đã xác minh.
 - Rollback chỉ Hosting: version FINALIZED 3db8f30cf5a7c2cf, release live 1797510304878000, build mxrj6p4s-2b4d19. Merge main không kích hoạt Firebase Hosting; PROD chỉ deploy qua guard khi có SHA được duyệt. vercel.json tắt deploy main, Vercel báo bỏ qua DEV và alias cũ giữ asset index-DA5SL_T-.js.
 - Dừng trước merge/deploy PROD. Sau khi duyệt, kiểm tra lại hai SHA và CI, phát hành Hosting only; smoke chỉ đọc rồi kiểm tra cập nhật từ icon iPhone hiện có, không xóa dữ liệu hoặc phiên. ADMIN-MINI-01 giữ riêng. Checkpoint đồng bộ trên ai-guard/ui-upgrade-02a, không đổi source PR.
+
+### UI-UPGRADE-02D · Phát hành Firebase Hosting PROD
+
+- Người dùng phê duyệt merge [PR #24](https://github.com/omega-cop/Nail-OrangeUI/pull/24) và Hosting only. [CI verify](https://github.com/omega-cop/Nail-OrangeUI/actions/runs/50478976647) PASS. Tree của main sau merge 8adfc2d4c025cfbec0dd3cda23bf4e0400fc6ac1 khớp DEV đã duyệt 0eb025674aad66710e38089203bfaee179c0ebf1.
+- [Firebase PROD](https://nail--prod.web.app) build mxub7v3f-c39dc3 qua guard build/predeploy, version FINALIZED 07bff89dd0edb6ee. Khớp remote SHA và SHA-256 của 43 artifact. Rollback Hosting giữ version FINALIZED 3db8f30cf5a7c2cf của build mxrj6p4s-2b4d19.
+- Smoke chỉ đọc trên Edge 390 px đạt trang đăng nhập, mặc định ghi nhớ, manifest, Service Worker active và precache Cashier. Không có request Firestore. Vercel legacy giữ nguyên entry asset; không deploy Vercel. Không sửa Firebase Auth, IAM, billing, schema, Rules, indexes hoặc dữ liệu nghiệp vụ.
+- iPhone: lưu bản nháp nếu có, đóng và mở lại từ icon Nail Spa khi online, đợi báo cập nhật và xem build ID trong Cài đặt. Không cần cài lại hoặc xóa dữ liệu Safari. Local main/develop khớp GitHub; checkpoint đồng bộ riêng, giữ nguyên ADMIN-MINI-01.
