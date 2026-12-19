@@ -1,3 +1,4 @@
+import Icon3D from './Icon3D';
 
 import React, { useMemo, useState, useEffect } from 'react';
 import { UserPlusIcon } from '@phosphor-icons/react/dist/csr/UserPlus';
@@ -9,7 +10,9 @@ import { customerRevenueKey, profileRevenueKey } from '../lib/data/revenue';
 import { businessDate, businessDateBounds } from '../lib/data/businessDates';
 import { countNewCustomers, type CustomerProfile } from '../lib/data/customerAcquisition';
 import { observedVersion, withObservedVersion } from '../lib/data/observedVersion';
-import { GoldMedalIcon, SilverMedalIcon, BronzeMedalIcon, PhoneIcon, CakeIcon, PencilIcon, TrashIcon } from './icons';
+import { PhoneIcon, CakeIcon, PencilIcon, TrashIcon } from './icons';
+
+const rankCrowns = ['crown-gold', 'crown-silver', 'crown-bronze'] as const;
 
 interface VisitRecord {
     date: string;
@@ -189,12 +192,12 @@ const CustomerList: React.FC<CustomerListProps> = ({
                             <button
                                 key={index}
                                 onClick={() => setSelectedCustomer(stat)}
-                                className="customer-row grid w-full min-w-0 grid-cols-[2.25rem_minmax(0,1fr)] items-start gap-3 rounded-3xl border border-transparent bg-surface p-3 text-left shadow-card transition-all duration-300 hover:border-primary/30 hover:shadow-lg sm:flex sm:items-center sm:gap-4 sm:p-4"
+                                className="customer-row grid w-full min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-3 rounded-3xl border border-transparent bg-surface p-3 text-left shadow-card transition-all duration-300 hover:border-primary/30 hover:shadow-lg sm:flex sm:items-center sm:gap-4 sm:p-4"
                             >
-                                <div className="flex h-9 w-9 shrink-0 items-center justify-center sm:h-12 sm:w-12">
-                                    {index === 0 ? <GoldMedalIcon className="h-full w-full drop-shadow-sm" /> :
-                                     index === 1 ? <SilverMedalIcon className="h-full w-full drop-shadow-sm" /> :
-                                     index === 2 ? <BronzeMedalIcon className="h-full w-full drop-shadow-sm" /> :
+                                <div className="flex size-10 shrink-0 items-center justify-center sm:size-12">
+                                    {index < rankCrowns.length ? (
+                                        <Icon3D name={rankCrowns[index]} size={40} className="sm:size-12" />
+                                    ) :
                                      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary text-sm font-bold text-muted-strong sm:h-10 sm:w-10">
                                         {index + 1}
                                      </div>}
@@ -227,6 +230,7 @@ const CustomerList: React.FC<CustomerListProps> = ({
                 </div>
             ) : (
                 <div className="text-center py-20 px-6 bg-surface rounded-3xl shadow-sm border border-dashed border-border">
+                    <Icon3D name="customer" size={80} className="mx-auto mb-3" />
                     <p className="text-text-light font-medium">Chưa có dữ liệu khách hàng.</p>
                 </div>
             )}

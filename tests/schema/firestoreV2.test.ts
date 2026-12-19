@@ -193,8 +193,58 @@ test('edited booking conversion preserves the link, retries its own receipt and 
   assert.equal(bill.data.total, winner.total);
   assert.equal(await repo.readOne('bookings', 'edited'), null);
   assert.equal((await repo.workspace()).bills.length, 1);
-  assert.equal(await repo.convertBooking('edited', fresh.version,
-    firstWon ? ticket : otherTicket, firstWon ? attempt : otherAttempt, winner), 'booking_edited');
+  // Reopen on the other client using only the persisted operation ID and draft.
+  const reopenedAttempt: WriteAttempt = {};
+  assert.equal(await (firstWon ? other : repo).convertBooking('edited', fresh.version,
+    firstWon ? ticket : otherTicket, reopenedAttempt, winner), 'booking_edited');
+  assert.equal(reopenedAttempt.conversionReplay, true);
+  const final = await repo.workspace();
+  assert.equal(final.bills.length, 1);
+  assert.equal(final.bookings.length, 0);
+  assert.equal(final.bills.reduce((sum, row) => sum + row.data.total, 0), winner.total);
+});
+
+test('conversion survives offline and a lost acknowledgment after the Emulator commits', async () => {
+  const { db, repo, email } = await fixture();
+  const draft = sale(3);
+  await repo.saveSale('bookings', 'disconnect', draft, null, op());
+  const original = (await repo.readOne('bookings', 'disconnect'))!;
+  const operation = op();
+  const attempt: WriteAttempt = {};
+
+  await disableNetwork(db);
+  await assert.rejects(repo.convertBooking('disconnect', original.version, operation, attempt, draft),
+    { code: 'unavailable' });
+  await enableNetwork(db);
+  assert.equal(await repo.readOne('bills', 'booking_disconnect'), null);
+  assert.ok(await repo.readOne('bookings', 'disconnect'));
+
+  const publish = Reflect.get(repo, 'publish') as (...args: unknown[]) => Promise<unknown>;
+  Reflect.set(repo, 'publish', async (...args: unknown[]) => {
+    await publish.apply(repo, args);
+    await disableNetwork(db);
+    throw Object.assign(new Error('Lost reply after the publish transaction'), { code: 'unavailable' });
+  });
+  await assert.rejects(repo.convertBooking('disconnect', original.version, operation, attempt, draft),
+    { code: 'outcome-unknown' });
+  Reflect.set(repo, 'publish', publish);
+
+  const device = client();
+  clients.push(device);
+  await signInWithEmailAndPassword(device.auth, email, password);
+  const reopened = await openV2Repository(device.db, device.auth);
+  repositories.push(reopened);
+  for (let i = 0; i < 3; i++) {
+    const reloaded: WriteAttempt = {};
+    assert.equal(await reopened.convertBooking('disconnect', original.version, operation, reloaded, draft), 'booking_disconnect');
+    assert.equal(reloaded.conversionReplay, true);
+  }
+  const final = await reopened.exportSnapshot();
+  assert.equal(final.bookings.length, 0);
+  assert.equal(final.bills.length, 1);
+  assert.equal(final.bills[0].total, draft.total);
+  assert.deepEqual(final.bills[0].items, draft.items);
+  await enableNetwork(db);
 });
 
 test('conversion Rules reject standalone bills, incomplete deletes and non-owners', async () => {

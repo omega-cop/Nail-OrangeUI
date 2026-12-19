@@ -4,6 +4,8 @@ import { firebaseApp, iphoneEmulatorOrigin, usingDataEmulator, usingProduction }
 import { getSignedInFirestoreEmulator } from '../lib/firestore';
 import { openDevV2Repository, openProdV2Repository, openV2Repository, type FirestoreV2Repository, type Revision, type WriteAttempt } from '../lib/data/firestoreRepositoryV2';
 import { RepositoryError, type RepositoryErrorCode } from '../lib/data/repository';
+import { convertedBillId } from '../lib/data/bookingConversion';
+import { conversionTicket } from '../lib/data/conversionTicket';
 import { observedVersion, withObservedVersion } from '../lib/data/observedVersion';
 import { useRealtimeWorkspace } from './useRealtimeWorkspace';
 import { SessionDraftContext, useSessionDraft } from './useSessionDraft';
@@ -16,6 +18,7 @@ export type ActionResult = void | boolean | Promise<void | boolean>;
 type Group = 'bills' | 'bookings' | 'customers' | 'services';
 type ConflictTarget = { group: Group | 'categories' | 'settings'; id: string };
 
+type ConversionReceipt = { bill: Bill | null };
 type Attempt = WriteAttempt & {
   id: string; operation: string; payload: string;
   send: (repo: FirestoreV2Repository, attempt: Attempt) => Promise<unknown>;
@@ -23,6 +26,7 @@ type Attempt = WriteAttempt & {
   retryFromBanner: boolean;
   drafts: symbol[];
   target?: ConflictTarget;
+  conversion?: { bill: Bill; ticket: Awaited<ReturnType<typeof conversionTicket>> };
 };
 
 function message(error: unknown) {
@@ -163,7 +167,7 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
     return () => clearTimeout(timer);
   }, [saved]);
 
-  const run = async (write: (repo: FirestoreV2Repository) => Promise<void>) => {
+  const run = async (write: (repo: FirestoreV2Repository) => Promise<void>, showSaved = true) => {
     const repo = repository.current;
     if (!repo || lock.current || loading || !accessible.current || !matchesAccount()) return false;
     const generation = session.current;
@@ -177,7 +181,7 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
     try {
       await write(repo);
       if (generation !== session.current || !matchesAccount()) return false;
-      setSaved(true);
+      setSaved(showSaved);
       return accessible.current;
     } catch (reason) {
       if (generation === session.current && matchesAccount()) {
@@ -220,7 +224,8 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
   }
 
   async function withTicket(repo: FirestoreV2Repository, scope: string, id: string | undefined,
-    input: unknown, prepare: () => Attempt['send'] | Promise<Attempt['send']>, retryFromBanner = false) {
+    input: unknown, prepare: () => Attempt['send'] | Promise<Attempt['send']>, retryFromBanner = false,
+    convertedBill?: Bill) {
     const payload = JSON.stringify(input);
     const group = scope.split(':', 1)[0] as ConflictTarget['group'];
     const target = group === 'categories' ? { group, id: 'catalog' } : id ? { group, id } : undefined;
@@ -242,24 +247,38 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
         }
         throw reason;
       }
+      const conversion = convertedBill ? {
+        bill: convertedBill, ticket: await conversionTicket(sessionStorage, uid, JSON.stringify([scope, payload])),
+      } : undefined;
       if (!accessible.current || !matchesAccount() || generation !== session.current) {
         throw new RepositoryError('session-ended', 'Cần kiểm tra phiên đăng nhập.');
       }
-      attempt = { id: id ?? crypto.randomUUID(), operation: crypto.randomUUID(), payload, send: action,
-        state: 'ready', retryFromBanner, drafts, target };
+      attempt = { id: id ?? crypto.randomUUID(), operation: conversion?.ticket.operation ?? crypto.randomUUID(),
+        payload, send: action, state: 'ready', retryFromBanner, drafts, target, conversion };
       attempts.current.set(scope, attempt);
     }
     await send(repo, scope, attempt);
+    return attempt;
   }
 
   const unknown = [...attempts.current].find(([, attempt]) => attempt.state === 'unknown');
   useSessionDraft(saving || Boolean(unknown), false);
   useUpdateBlocker(() => lock.current || writeFailure?.code === 'conflict'
     || Array.from(attempts.current.values()).some(attempt => attempt.state !== 'confirmed'));
-  function retryUnknown() {
+  function conversionReceipt(attempt: Attempt, recovered: boolean): ConversionReceipt {
+    if (!attempt.conversion || (attempt.conversionReplay && !recovered)) return { bill: null };
+    try {
+      return { bill: attempt.conversion.ticket.acknowledge() ? attempt.conversion.bill : null };
+    } catch {
+      return { bill: null };
+    }
+  }
+
+  async function retryUnknown() {
     if (!unknown) return;
     const [scope, attempt] = unknown;
-    return run(repo => send(repo, scope, attempt, !attempt.retryFromBanner));
+    const confirmed = await run(repo => send(repo, scope, attempt, !attempt.retryFromBanner), !attempt.conversion);
+    return confirmed && attempt.conversion ? conversionReceipt(attempt, true) : confirmed;
   }
 
   async function inspectConflict() {
@@ -277,10 +296,11 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
       if (generation === session.current) { lock.current = false; setLoading(false); }
     }
   }
-  function saveSale(group: 'bills' | 'bookings', input: Bill | Omit<Bill, 'id'> | Booking | Omit<Booking, 'id'>) {
-    return run(async repo => {
+  async function saveSale(group: 'bills' | 'bookings', input: Bill | Omit<Bill, 'id'> | Booking | Omit<Booking, 'id'>, showSaved = true) {
+    let savedId = '';
+    const confirmed = await run(async repo => {
       const { id, createdAt, ...raw } = input as Booking;
-      await withTicket(repo, group + ':' + (id || 'new'), id || undefined, raw, async () => {
+      const attempt = await withTicket(repo, group + ':' + (id || 'new'), id || undefined, raw, async () => {
         const data = structuredClone(raw);
         const old = id && (!observedVersion(input) || !data.items.length)
           ? workspace[group].find(row => row.data.id === id) ?? await repo.readOne(group, id) : null;
@@ -294,7 +314,9 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
         }
         return (active, attempt) => active.saveSale(group, attempt.id, data, expected, attempt.operation, attempt);
       });
-    });
+      savedId = attempt.id;
+    }, showSaved);
+    return confirmed ? savedId : false;
   }
 
   function saveService(input: PredefinedService | Omit<PredefinedService, 'id'>) {
@@ -306,7 +328,7 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
         if (id && !expected) throw new RepositoryError('conflict', 'Dịch vụ đã thay đổi. Hãy mở lại bản ghi.');
         return (active, attempt) => active.saveService(attempt.id, data, expected, attempt.operation, attempt);
       });
-    });
+    }, false);
   }
 
   function saveCustomer(input: Customer | Omit<Customer, 'id'>) {
@@ -318,7 +340,7 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
         if (id && !expected) throw new RepositoryError('conflict', 'Khách hàng đã thay đổi. Hãy mở lại hồ sơ.');
         return (active, attempt) => active.saveCustomer(attempt.id, data, expected, attempt.operation, attempt);
       });
-    });
+    }, false);
   }
 
   const shop = workspace.settings?.data ?? { shopName: 'Nail Spa', billTheme: 'default' };
@@ -328,7 +350,7 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
       const original = expected === undefined ? workspace.settings?.version ?? null : expected;
       await withTicket(repo, 'settings', 'shop', next,
         () => (active, attempt) => active.saveSettings(data, original, attempt.operation, attempt));
-    });
+    }, false);
   }
 
   function categories(mode: 'add' | 'remove' | 'rename' | 'order', input: string | ServiceCategory | ServiceCategory[], expected?: Revision) {
@@ -351,7 +373,7 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
           return active.saveCategories(rows, prior, mode, subject, attempt.operation, attempt);
         };
       }, mode === 'remove' || mode === 'order');
-    });
+    }, false);
   }
 
   function remove(group: Group, id: string, expected?: Revision) {
@@ -361,19 +383,24 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
         if (!version) throw new RepositoryError('conflict', 'Bản ghi đã thay đổi. Hãy tải lại.');
         return (active, attempt) => active.remove(group, attempt.id, version, attempt);
       }, true);
-    });
+    }, false);
   }
 
-  function convert(source: Booking, input: Bill) {
+  async function convert(source: Booking, input: Bill): Promise<ConversionReceipt | false> {
     const { id: sourceId } = source;
     const { id: _id, ...draft } = input;
     const expected = observedVersion(source);
-    return run(async repo => {
-      await withTicket(repo, 'bookings:convert:' + sourceId, sourceId, { expected, draft }, () => {
-        if (!expected) throw new RepositoryError('conflict', 'Lịch hẹn đã thay đổi. Hãy tải lại.');
-        return (active, attempt) => active.convertBooking(attempt.id, expected, attempt.operation, attempt, draft);
-      }, true);
-    });
+    const scope = 'bookings:convert:' + sourceId;
+    const recovered = attempts.current.get(scope)?.state === 'unknown';
+    const converted = { ...draft, id: convertedBillId(sourceId) };
+    let attempt: Attempt | undefined;
+    const confirmed = await run(async repo => {
+      attempt = await withTicket(repo, scope, sourceId, { expected, draft }, () => {
+        if (!expected) throw new RepositoryError('conflict', 'Lịch hẹn đã thay đổi. Hãy mở lại lịch hẹn.');
+        return (active, ticket) => active.convertBooking(ticket.id, expected, ticket.operation, ticket, draft);
+      }, true, converted);
+    }, false);
+    return confirmed && attempt ? conversionReceipt(attempt, recovered) : false;
   }
 
   async function detail(group: 'bills' | 'bookings', id: string) {
@@ -444,10 +471,14 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
   return {
     data: {
       bills, bookings, services, customers, categories: categoryRows,
-      addBill: (bill: Omit<Bill, 'id'>) => saveSale('bills', bill), updateBill: (bill: Bill) => saveSale('bills', bill),
+      addBill: async (bill: Omit<Bill, 'id'>): Promise<Bill | false> => {
+        const id = await saveSale('bills', bill, false);
+        return id ? { ...bill, id } : false;
+      },
+      updateBill: async (bill: Bill) => Boolean(await saveSale('bills', bill, false)),
       deleteBill: (id: string) => remove('bills', id),
-      addBooking: (booking: Omit<Booking, 'id'>) => saveSale('bookings', booking),
-      updateBooking: (booking: Booking) => saveSale('bookings', booking), deleteBooking: (id: string) => remove('bookings', id),
+      addBooking: async (booking: Omit<Booking, 'id'>) => Boolean(await saveSale('bookings', booking, false)),
+      updateBooking: async (booking: Booking) => Boolean(await saveSale('bookings', booking, false)), deleteBooking: (id: string) => remove('bookings', id),
       addCustomer: saveCustomer, updateCustomer: saveCustomer, deleteCustomer: (id: string) => remove('customers', id),
       addService: saveService, updateService: saveService, deleteService: (id: string) => remove('services', id),
       addCategory: (name: string) => categories('add', name), updateCategory: (row: ServiceCategory) => categories('rename', row),
@@ -459,7 +490,7 @@ export function useCloudWorkspace(uid: string, sessionLocked: boolean) {
     error: writeFailure?.text ?? error, saved, reload, convert, detail, exportSnapshot,
     realtimeRepository, setView, setMonth, refresh, reportError, todayBookings, todayPreviews,
     offline: workspace.offline || connection === 'unavailable', checkingConnection: connection === 'checking',
-    writeError: writeFailure?.code, outcomeUnknown: Boolean(unknown), retryUnknown,
+    writeError: writeFailure?.code, outcomeUnknown: Boolean(unknown), retryUnknown, retryingConversion: Boolean(unknown?.[1].conversion),
     inspectConflict: conflictTarget ? inspectConflict : undefined, conflictPreview,
     closeConflictPreview: () => setConflictPreview(undefined),
     removeRecord: remove, removeCategory: (id: string, expected?: Revision) => categories('remove', id, expected),

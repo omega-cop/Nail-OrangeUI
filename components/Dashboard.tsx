@@ -1,7 +1,7 @@
 import React, { useMemo, useSyncExternalStore } from 'react';
 import type { Bill } from '../types';
 import { isToday, isWithinThisWeek, isWithinThisMonth, formatCurrency } from '../utils/dateUtils';
-import { ChartBarIcon } from './icons';
+import Icon3D from './Icon3D';
 import { businessDate } from '../lib/data/businessDates';
 import { businessRevenueWindows, revenueByBusinessDay } from '../lib/data/revenue';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
@@ -179,9 +179,7 @@ const Dashboard: React.FC<DashboardProps> = ({ bills, onViewRevenueHistory, onAd
           </div>
         ) : (
           <div className="text-center py-16 flex flex-col items-center justify-center">
-            <div className="w-16 h-16 bg-background rounded-full flex items-center justify-center mb-3">
-                <ChartBarIcon className="w-8 h-8 text-icon"/>
-            </div>
+            <Icon3D name="revenue" size={80} className="mb-3" />
             <p className="text-text-light font-medium">Chưa có dữ liệu biểu đồ</p>
           </div>
         )}

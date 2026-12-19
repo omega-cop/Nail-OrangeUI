@@ -1,12 +1,14 @@
 
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import type { Bill, Booking, View, Customer } from './types';
-import useBills from './hooks/useBills';
+import { useLocalSales } from './hooks/useLocalSales';
 import useServices from './hooks/useServices';
-import useBookings from './hooks/useBookings';
 import useCustomers from './hooks/useCustomers';
 import { useShopSettings } from './hooks/useShopSettings';
 import BillList from './components/BillList';
+import BillViewModal from './components/BillViewModal';
+import SuccessToast, { successToastDuration } from './components/SuccessToast';
+import { prepareCashierSuccess } from './lib/cashierSuccess';
 import BookingPushDetail from './components/BookingPushDetail';
 import BillEditor from './components/BillEditor';
 import Dashboard from './components/Dashboard';
@@ -39,23 +41,27 @@ const workspaceNavigation = [
 ] as const;
 
 export type AppProps = { uid: string; onOpenAccount: () => void; account: MobileAccountDetails; sessionLocked?: boolean };
-type LocalData = ReturnType<typeof useBills> & ReturnType<typeof useBookings> & ReturnType<typeof useServices>
+type LocalSalesData = ReturnType<typeof useLocalSales>;
+type LocalData = Omit<LocalSalesData, 'convertBooking'> & ReturnType<typeof useServices>
   & ReturnType<typeof useCustomers> & ReturnType<typeof useShopSettings>;
-type AppData = { [K in keyof LocalData]: LocalData[K] extends (...args: infer Args) => void
-  ? (...args: Args) => ActionResult : LocalData[K] };
+type AppData = { [K in keyof LocalData]: K extends 'addBill'
+  ? (bill: Omit<Bill, 'id'>) => Bill | false | Promise<Bill | false>
+  : LocalData[K] extends (...args: infer Args) => void ? (...args: Args) => ActionResult : LocalData[K] };
 type CloudWorkspace = ReturnType<typeof useCloudWorkspace>;
 
 function LocalApp(props: AppProps) {
-  const data = { ...useBills(props.uid), ...useServices(props.uid), ...useBookings(props.uid),
-    ...useCustomers(props.uid), ...useShopSettings(props.uid) };
-  return <AppView {...props} data={data} />;
+  const { convertBooking, ...sales } = useLocalSales(props.uid);
+  const data = { ...sales, ...useServices(props.uid), ...useCustomers(props.uid), ...useShopSettings(props.uid) };
+  return <AppView {...props} data={data} convertLocalBooking={convertBooking} />;
 }
 
 const CloudApp = import.meta.env.DEV || import.meta.env.MODE === 'iphone-emulator' || import.meta.env.MODE === 'staging' || __NAIL_PROD_BUILD__
   ? React.lazy(() => import('./components/CloudApp'))
   : null;
 
-export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspace }> = ({ uid, onOpenAccount, account, sessionLocked, data, cloud }) => {
+export const AppView: React.FC<AppProps & {
+  data: AppData; cloud?: CloudWorkspace; convertLocalBooking?: LocalSalesData['convertBooking'];
+}> = ({ uid, onOpenAccount, account, sessionLocked, data, cloud, convertLocalBooking }) => {
   const { bills, addBill, updateBill, deleteBill } = data;
   const { 
       services, addService, updateService, deleteService,
@@ -72,11 +78,27 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
     selectCloudView?.(currentView);
     if (currentView === 'revenue-calendar') selectCloudMonth?.('');
   }, [currentView, selectCloudView, selectCloudMonth]);
+  const [createdBill, setCreatedBill] = useState<Bill | null>(null);
+  const [successNotice, setSuccessNotice] = useState<{ startedAt: number; message: string }>();
+  const toastStartedAt = successNotice?.startedAt;
+  const showSuccess = (message: string) => setSuccessNotice({ startedAt: performance.now(), message });
+  const notifyOnSuccess = async (result: ActionResult, message?: string) => {
+    if (await result !== true) return false;
+    if (message) showSuccess(message);
+    return true;
+  };
+  const [localBillSaveFailed, setLocalBillSaveFailed] = useState(false);
+  useEffect(() => {
+    if (toastStartedAt === undefined) return;
+    const timer = window.setTimeout(() => setSuccessNotice(undefined),
+      Math.max(0, successToastDuration - (performance.now() - toastStartedAt)));
+    return () => window.clearTimeout(timer);
+  }, [toastStartedAt]);
+
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [conversion, setConversion] = useState<{ source: Booking; from: View } | null>(null);
   const openingConversion = useRef(false);
-  const savingLocalConversion = useRef(false);
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
   
   // State for Date Navigation (Calendar -> List)
@@ -169,7 +191,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
     if (tempShopName.trim()) {
       const stored = cloud ? cloud.saveSettings({ shopName: tempShopName.trim() }, editShopVersion.current)
         : updateShopName(tempShopName.trim());
-      if (await stored === false) return;
+      if (!await notifyOnSuccess(stored, tempShopName.trim() !== shopName ? 'Lưu cài đặt thành công' : undefined)) return;
       setIsEditingShopName(false);
     }
   };
@@ -185,7 +207,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
 
   const handleSelectTheme = async (themeId: string) => {
     const stored = cloud ? cloud.saveSettings({ billTheme: themeId }, editShopVersion.current) : updateBillTheme(themeId);
-    if (await stored === false) return;
+    if (!await notifyOnSuccess(stored, themeId !== billTheme ? 'Lưu cài đặt thành công' : undefined)) return;
     setIsThemeModalOpen(false);
     setIsSettingsMenuOpen(false);
   };
@@ -201,6 +223,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
   // --- Bill/Booking Handlers ---
 
   const handleEditBill = async (bill: Bill) => {
+    setLocalBillSaveFailed(false);
     const detail = cloud ? await cloud.detail('bills', bill.id) : bill;
     if (!detail) return;
     setSelectedBill(detail);
@@ -219,6 +242,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
   };
   
   const handleAddNewBill = () => {
+      setLocalBillSaveFailed(false);
       createModeRef.current = 'bill';
       setActiveListTab('bills'); // Prepare tab for return
       setSelectedBill(null);
@@ -234,40 +258,70 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
       setCurrentView('editor');
   };
 
-  // Actual Save Handler
+  const finishConversion = (bill: Bill | null, playCashierSuccess?: () => void) => {
+    if (conversion) {
+      setCurrentView(conversion.from);
+      setConversion(null);
+    }
+    if (bill) {
+      setCreatedBill(bill);
+      showSuccess('Chuyển lịch hẹn thành hóa đơn thành công');
+      playCashierSuccess?.();
+    }
+  };
+
+  const handleRetryUnknown = async () => {
+    if (!cloud) return;
+    const playCashierSuccess = cloud.retryingConversion ? prepareCashierSuccess() : undefined;
+    const receipt = await cloud.retryUnknown();
+    if (receipt && typeof receipt === 'object') finishConversion(receipt.bill, playCashierSuccess);
+  };
+
   const onSaveItem = async (item: Bill) => {
       if (conversion) {
+        setLocalBillSaveFailed(false);
+        const playCashierSuccess = prepareCashierSuccess();
         if (cloud) {
-          if (!await cloud.convert(conversion.source, item)) return;
-          setCurrentView(conversion.from);
-          setConversion(null);
-          return;
-        }
-        if (!bookings.some(booking => booking.id === conversion.source.id)) {
-          alert('Lịch hẹn đã được xử lý hoặc đã bị xóa.');
-          return;
-        }
-        if (savingLocalConversion.current) return;
-        savingLocalConversion.current = true;
-        try {
-          if (await addBill(item) === false) return;
-          if (await deleteBooking(conversion.source.id) === false) return;
-          setCurrentView(conversion.from);
-          setConversion(null);
-        } finally {
-          savingLocalConversion.current = false;
+          const receipt = await cloud.convert(conversion.source, item);
+          if (receipt) finishConversion(receipt.bill, playCashierSuccess);
+        } else {
+          const receipt = await convertLocalBooking?.(conversion.source, item);
+          if (!receipt) setLocalBillSaveFailed(true);
+          else if (receipt.status === 'created') finishConversion(receipt.bill, playCashierSuccess);
+          else if (receipt.status === 'already-completed') finishConversion(null);
+          else alert('Lịch hẹn đã thay đổi hoặc đã bị xóa. Hãy mở lại danh sách lịch hẹn.');
         }
         return;
       }
-      const result = selectedBooking ? updateBooking(item as Booking) : selectedBill ? updateBill(item)
-        : createModeRef.current === 'booking' ? addBooking(item as Booking) : addBill(item);
-      if (await result === false) return;
+      if (!selectedBooking && !selectedBill && createModeRef.current === 'bill') {
+        setLocalBillSaveFailed(false);
+        const playCashierSuccess = prepareCashierSuccess();
+        const savedBill = await addBill(item);
+        if (!savedBill) {
+          if (!cloud) setLocalBillSaveFailed(true);
+          return;
+        }
+        setCreatedBill(savedBill);
+        showSuccess('Tạo hóa đơn mới thành công');
+        playCashierSuccess?.();
+      } else if (selectedBill) {
+        setLocalBillSaveFailed(false);
+        if (await updateBill(item) !== true) {
+          if (!cloud) setLocalBillSaveFailed(true);
+          return;
+        }
+        showSuccess('Cập nhật hóa đơn thành công');
+      } else {
+        const result = selectedBooking ? updateBooking(item) : addBooking(item);
+        if (!await notifyOnSuccess(result, selectedBooking ? 'Cập nhật lịch hẹn thành công' : 'Tạo lịch hẹn mới thành công')) return;
+      }
       setCurrentView('list');
       setSelectedBill(null);
       setSelectedBooking(null);
   };
 
   const handleCancel = useCallback(() => {
+    setLocalBillSaveFailed(false);
     setCurrentView(conversion?.from ?? (bills.length > 0 || bookings.length > 0 ? 'list' : 'dashboard'));
     setConversion(null);
     setSelectedBill(null);
@@ -280,6 +334,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
     try {
       const source = cloud ? await cloud.detail('bookings', booking.id) : booking;
       if (!source) return;
+      setLocalBillSaveFailed(false);
       setConversion({ source, from: currentView });
       setSelectedBill(null);
       setSelectedBooking(null);
@@ -289,69 +344,41 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
     }
   };
 
-  // --- Cascade Update Customer Logic ---
-  const handleCustomerUpdateCascade = (oldName: string, customerData: Customer) => {
-      if (cloud) return customerData.id ? updateCustomer(customerData) : addCustomer(customerData);
-      // 1. Update (or Create if virtual) the Profile
-      if (customerData.id) {
-          updateCustomer(customerData);
-      } else {
-          // If editing a "virtual" customer (from bills), we create a real profile now
-          const { id, ...dataWithoutId } = customerData;
-          addCustomer(dataWithoutId);
-      }
+  const handleCustomerUpdateCascade = async (oldName: string, customerData: Customer) => {
+    const { id, ...profile } = customerData;
+    const saved = await (id ? updateCustomer(customerData) : addCustomer(cloud ? customerData : profile));
+    if (saved !== true) return false;
 
-      // 2. Cascade Update to Bills & Bookings
-      const normalizedOld = oldName.trim().toLowerCase();
-      const normalizedNew = customerData.name.trim();
-
-      // Only perform cascade if name changed
-      if (normalizedOld !== normalizedNew.toLowerCase()) {
-           let billUpdatedCount = 0;
-           // Update Bills
-           bills.forEach(b => {
-               if (b.customerName.trim().toLowerCase() === normalizedOld) {
-                   updateBill({ ...b, customerName: normalizedNew });
-                   billUpdatedCount++;
-               }
-           });
-           
-           // Update Bookings
-           bookings.forEach(b => {
-               if (b.customerName.trim().toLowerCase() === normalizedOld) {
-                   updateBooking({ ...b, customerName: normalizedNew });
-               }
-           });
-           
-           if (billUpdatedCount > 0) {
-               console.log(`Updated ${billUpdatedCount} bills for customer rename.`);
-           }
-      }
+    const oldNormalized = oldName.trim().toLowerCase();
+    const newName = customerData.name.trim();
+    if (!cloud && oldNormalized !== newName.toLowerCase()) {
+      const matches = (row: Bill) => row.customerName.trim().toLowerCase() === oldNormalized;
+      const results = await Promise.all([
+        ...bills.filter(matches).map(row => updateBill({ ...row, customerName: newName })),
+        ...bookings.filter(matches).map(row => updateBooking({ ...row, customerName: newName })),
+      ]);
+      if (results.some(result => result !== true)) return false;
+    }
+    showSuccess('Cập nhật khách hàng thành công');
+    return true;
   };
 
-  // --- Cascade Delete Customer Logic ---
-  const handleFullCustomerDelete = (customer: { id?: string, name: string }) => {
-      if (cloud) return customer.id ? cloud.removeRecord('customers', customer.id, observedVersion(customer)) : false;
-      // 1. Delete all bills for this customer
-      const customerNameNormalized = customer.name.toLowerCase().trim();
-      
-      bills.forEach(b => {
-          if (b.customerName.toLowerCase().trim() === customerNameNormalized) {
-              deleteBill(b.id);
-          }
-      });
+  const handleFullCustomerDelete = async (customer: { id?: string, name: string }) => {
+    const message = 'Xóa khách hàng thành công';
+    if (cloud) {
+      return customer.id ? notifyOnSuccess(cloud.removeRecord('customers', customer.id, observedVersion(customer)), message) : false;
+    }
 
-      // 2. Delete all bookings for this customer
-      bookings.forEach(b => {
-          if (b.customerName.toLowerCase().trim() === customerNameNormalized) {
-              deleteBooking(b.id);
-          }
-      });
-
-      // 3. Delete profile if exists
-      if (customer.id) {
-          deleteCustomer(customer.id);
-      }
+    const name = customer.name.trim().toLowerCase();
+    const matches = (row: Bill) => row.customerName.trim().toLowerCase() === name;
+    const results = await Promise.all([
+      ...bills.filter(matches).map(row => deleteBill(row.id)),
+      ...bookings.filter(matches).map(row => deleteBooking(row.id)),
+      ...(customer.id ? [deleteCustomer(customer.id)] : []),
+    ]);
+    if (results.some(result => result !== true)) return false;
+    showSuccess(message);
+    return true;
   };
 
   // Determine if we are editing a booking
@@ -391,21 +418,24 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
         return <ServiceManager 
             saving={cloud?.saving}
             services={services} 
-            addService={addService} 
-            updateService={updateService} 
-            deleteService={cloud ? (id, expected) => cloud.removeRecord('services', id, expected) : deleteService}
+            addService={service => notifyOnSuccess(addService(service), 'Thêm dịch vụ mới thành công')}
+            updateService={service => notifyOnSuccess(updateService(service), 'Cập nhật dịch vụ thành công')}
+            deleteService={(id, expected) => notifyOnSuccess(
+              cloud ? cloud.removeRecord('services', id, expected) : deleteService(id), 'Xóa dịch vụ thành công')}
             categories={categories}
-            addCategory={addCategory}
-            updateCategory={updateCategory}
-            deleteCategory={cloud ? cloud.removeCategory : deleteCategory}
-            reorderCategories={reorderCategories}
+            addCategory={name => notifyOnSuccess(addCategory(name), 'Thêm danh mục mới thành công')}
+            updateCategory={category => notifyOnSuccess(updateCategory(category), 'Cập nhật danh mục thành công')}
+            deleteCategory={(id, expected) => notifyOnSuccess(
+              cloud ? cloud.removeCategory(id, expected) : deleteCategory(id), 'Xóa danh mục thành công')}
+            reorderCategories={rows => notifyOnSuccess(reorderCategories(rows),
+              rows.some((row, index) => row.id !== categories[index]?.id) ? 'Cập nhật danh mục thành công' : undefined)}
         />;
       case 'customers':
         return <CustomerList 
           linkCustomers={Boolean(cloud)}
           bills={bills} 
           customers={customers}
-          onAddCustomer={addCustomer}
+          onAddCustomer={customer => notifyOnSuccess(addCustomer(customer), 'Thêm khách hàng mới thành công')}
           onUpdateCustomer={handleCustomerUpdateCascade}
           onDeleteCustomer={handleFullCustomerDelete}
         />;
@@ -422,12 +452,17 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
             serverRepository={cloud?.realtimeRepository}
             serverRefresh={cloud?.refresh}
             onReadError={cloud?.reportError}
-            onServerDelete={cloud?.removeRecord}
+            onServerDelete={cloud && ((group, id, version) => notifyOnSuccess(cloud.removeRecord(group, id, version),
+              group === 'bills' ? 'Xóa hóa đơn thành công' : 'Xóa lịch hẹn thành công'))}
             loadBill={cloud ? id => cloud.detail('bills', id) : undefined}
             businessZone={Boolean(cloud)}
             bills={bills} 
             onEdit={handleEditBill} 
-            onDelete={deleteBill} 
+            onDelete={async id => {
+              const confirmed = await deleteBill(id);
+              if (confirmed === true) showSuccess('Xóa hóa đơn thành công');
+              return confirmed;
+            }}
             onAddNew={handleAddNewBill}
             billTheme={billTheme}
             initialDate={targetDate}
@@ -435,7 +470,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
             
             bookings={bookings}
             onEditBooking={handleEditBooking}
-            onDeleteBooking={deleteBooking}
+            onDeleteBooking={id => notifyOnSuccess(deleteBooking(id), 'Xóa lịch hẹn thành công')}
             onConvertToBill={handleConvertToBill}
             onAddNewBooking={handleAddNewBooking}
             initialTab={activeListTab}
@@ -447,8 +482,16 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
   const activeDestination = currentView === 'revenue-calendar' ? 'dashboard'
     : currentView === 'editor' ? 'list' : currentView;
 
+  const successToast = !sessionLocked && successNotice
+    ? <SuccessToast key={successNotice.startedAt} {...successNotice} /> : null;
+  const showCreatedBill = !sessionLocked && createdBill;
+
   return (
     <div className="app-shell min-h-screen font-sans text-text-main selection:bg-primary/20">
+      {showCreatedBill ? (
+        <BillViewModal bill={createdBill} billTheme={billTheme} notification={successToast}
+          onClose={() => setCreatedBill(null)} />
+      ) : successToast}
       {/* Shop Name Edit Modal */}
       {isEditingShopName && (
         <div className="fixed inset-0 bg-overlay-soft/20 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
@@ -621,7 +664,7 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
                   : cloud.loading || cloud.viewLoading ? 'Đang tải dữ liệu…' : 'Có lượt lưu chưa rõ kết quả.'}</span>
               )}
               {cloud.outcomeUnknown && <button type="button" disabled={cloud.loading || cloud.saving}
-                onClick={() => void cloud.retryUnknown()} className="ml-2 font-semibold text-primary">Đối chiếu và thử lại</button>}
+                onClick={() => void handleRetryUnknown()} className="ml-2 font-semibold text-primary">Đối chiếu và thử lại</button>}
               {cloud.inspectConflict && !cloud.conflictPreview && <button type="button" disabled={cloud.loading || cloud.saving}
                 onClick={() => void cloud.inspectConflict?.()} className="ml-2 font-semibold text-primary">Xem bản trên máy chủ</button>}
               {!cloud.outcomeUnknown && !cloud.inspectConflict && (cloud.error || cloud.offline) && <button type="button" disabled={cloud.loading || cloud.saving}
@@ -633,6 +676,11 @@ export const AppView: React.FC<AppProps & { data: AppData; cloud?: CloudWorkspac
                 <button type="button" onClick={cloud.closeConflictPreview} className="mt-1 font-semibold text-primary">Đóng</button>
               </section>}
             </div>
+          )}
+          {currentView === 'editor' && localBillSaveFailed && (
+            <p role="alert" className="mb-4 rounded-xl border border-border bg-error-surface px-4 py-3 text-sm text-error">
+              Chưa lưu được hóa đơn. Vui lòng thử lại.
+            </p>
           )}
           <div data-workspace-view={currentView} className={cloud?.viewLoading ? 'invisible' : undefined}>
             {__NAIL_PUSH_DEV_ORIGIN__ && !sessionLocked && cloud?.realtimeRepository && (

@@ -1,3 +1,4 @@
+import Icon3D from './Icon3D';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import type { Bill, Booking, ServiceItem } from '../types';
@@ -198,8 +199,11 @@ const BillList: React.FC<BillListProps> = ({
       setDeleteType(type);
   };
 
+  const deleting = useRef(false);
   const confirmDelete = async () => {
-      if (deleteConfirmId) {
+      if (!deleteConfirmId || deleting.current) return;
+      deleting.current = true;
+      try {
           if (serverRepository && onServerDelete) {
             if (await onServerDelete(deleteType === 'bill' ? 'bills' : 'bookings', deleteConfirmId, deleteVersion.current) === false) return;
           } else if (deleteType === 'bill') {
@@ -208,6 +212,8 @@ const BillList: React.FC<BillListProps> = ({
             if (await onDeleteBooking(deleteConfirmId) === false) return;
           }
           setDeleteConfirmId(null);
+      } finally {
+          deleting.current = false;
       }
   };
   
@@ -496,9 +502,7 @@ const BillList: React.FC<BillListProps> = ({
         </div>
       ) : (
         <div className="text-center py-12 px-4">
-          <div className="bg-secondary h-11 w-11 rounded-full flex items-center justify-center mx-auto mb-3">
-            <MagnifyingGlassIcon className="h-5 w-5 text-primary" />
-          </div>
+          <Icon3D name={activeTab === 'bills' ? 'invoice' : 'booking'} size={80} className="mx-auto mb-3" />
           <p className="text-xl font-bold text-text-main">Không tìm thấy {activeTab === 'bills' ? 'hóa đơn' : 'lịch hẹn'}</p>
           <p className="text-text-light mt-2 max-w-xs mx-auto">
              Hãy thử tìm kiếm với từ khóa khác hoặc tạo mới.

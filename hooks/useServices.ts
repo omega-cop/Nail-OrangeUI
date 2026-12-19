@@ -1,5 +1,6 @@
 
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback } from 'react';
+import { usePersistedState } from './usePersistedState';
 import { accountStorageKey } from '../lib/accountStorage';
 import type { PredefinedService, ServiceCategory } from '../types';
 
@@ -53,7 +54,7 @@ const useServices = (uid: string) => {
   const servicesKey = accountStorageKey(uid, 'nailSpaServices');
   const categoriesKey = accountStorageKey(uid, 'nailSpaCategories');
   // --- Categories State ---
-  const [categories, setCategories] = useState<ServiceCategory[]>(() => {
+  const [categories, setCategories] = usePersistedState<ServiceCategory[]>(categoriesKey, () => {
       try {
           const stored = localStorage.getItem(categoriesKey);
           return stored ? JSON.parse(stored) : initialCategories;
@@ -63,7 +64,7 @@ const useServices = (uid: string) => {
   });
 
   // --- Services State ---
-  const [services, setServices] = useState<PredefinedService[]>(() => {
+  const [services, setServices] = usePersistedState<PredefinedService[]>(servicesKey, () => {
     try {
       const storedServices = localStorage.getItem(servicesKey);
       if (storedServices) {
@@ -83,41 +84,24 @@ const useServices = (uid: string) => {
     }
   });
 
-  // --- Effects for Saving ---
-  useEffect(() => {
-    try {
-        localStorage.setItem(categoriesKey, JSON.stringify(categories));
-    } catch (error) {
-        console.error("Error saving categories", error);
-    }
-  }, [categories, categoriesKey]);
-
-  useEffect(() => {
-    try {
-        localStorage.setItem(servicesKey, JSON.stringify(services));
-    } catch (error) {
-        console.error("Error saving services", error);
-    }
-  }, [services, servicesKey]);
-
   // --- Service Actions ---
   const addService = useCallback((service: Omit<PredefinedService, 'id'>) => {
     const newService: PredefinedService = {
       ...service,
       id: generateId(),
     };
-    setServices(prevServices => [newService, ...prevServices]);
-  }, []);
+    return setServices(prevServices => [newService, ...prevServices]);
+  }, [setServices]);
 
   const updateService = useCallback((updatedService: PredefinedService) => {
-    setServices(prevServices =>
+    return setServices(prevServices =>
       prevServices.map(service => (service.id === updatedService.id ? updatedService : service))
     );
-  }, []);
+  }, [setServices]);
 
   const deleteService = useCallback((serviceId: string) => {
-    setServices(prevServices => prevServices.filter(service => service.id !== serviceId));
-  }, []);
+    return setServices(prevServices => prevServices.filter(service => service.id !== serviceId));
+  }, [setServices]);
   
   // --- Category Actions ---
   const addCategory = useCallback((categoryName: string) => {
@@ -125,22 +109,22 @@ const useServices = (uid: string) => {
           id: generateId(),
           name: categoryName
       };
-      setCategories(prev => [...prev, newCategory]);
-  }, []);
+      return setCategories(prev => [...prev, newCategory]);
+  }, [setCategories]);
 
   const updateCategory = useCallback((updatedCategory: ServiceCategory) => {
-      setCategories(prev => prev.map(c => c.id === updatedCategory.id ? updatedCategory : c));
-  }, []);
+      return setCategories(prev => prev.map(c => c.id === updatedCategory.id ? updatedCategory : c));
+  }, [setCategories]);
 
   const deleteCategory = useCallback((categoryId: string) => {
-      setCategories(prev => prev.filter(c => c.id !== categoryId));
+      return setCategories(prev => prev.filter(c => c.id !== categoryId));
       // Optional: Decide what to do with services in this category. 
       // Current behavior: They remain but categoryId points to nothing.
-  }, []);
+  }, [setCategories]);
   
   const reorderCategories = useCallback((newCategories: ServiceCategory[]) => {
-      setCategories(newCategories);
-  }, []);
+      return setCategories(() => newCategories);
+  }, [setCategories]);
 
   return { 
       services, addService, updateService, deleteService,

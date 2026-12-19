@@ -1,3 +1,4 @@
+import Icon3D from './Icon3D';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FirestoreV2Repository } from '../lib/data/firestoreRepositoryV2';
 import { businessDate, businessTime } from '../lib/data/businessDates';
@@ -50,6 +51,7 @@ export default function BookingPushDetail({ uid, repository }: { uid: string; re
       <h2 id={title} className="text-lg font-bold">Chi tiết lịch hẹn</h2>
       <button type="button" className="ui-button ui-button--secondary" onClick={() => dialog.current?.close()}>Đóng</button>
     </div>
+    <Icon3D name="booking" size={64} className="mx-auto mb-3" />
     {booking ? <>
       <p className="font-semibold">{booking.customerName}</p>
       <time dateTime={booking.date} className="text-sm text-muted-strong">

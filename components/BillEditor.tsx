@@ -9,7 +9,7 @@ import { useSessionDraft } from '../hooks/useSessionDraft';
 
 interface BillEditorProps {
   bill: Bill | null;
-  onSave: (bill: Bill) => void;
+  onSave: (bill: Bill) => Promise<void>;
   onCancel: () => void;
   services: PredefinedService[];
   categories?: ServiceCategory[];
@@ -22,7 +22,10 @@ interface BillEditorProps {
 }
 
 const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, services, categories, customerNames,
-  customers = [], isBooking = false, linkCustomers = false, saving = false, convertingBooking = false }) => {
+  customers = [], isBooking = false, linkCustomers = false, saving: repositorySaving = false, convertingBooking = false }) => {
+  const submitting = useRef(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const saving = repositorySaving || isSubmitting;
   const [customerName, setCustomerName] = useState('');
   const [customerId, setCustomerId] = useState<string>();
   const [date, setDate] = useState(getTodayDateString());
@@ -250,9 +253,9 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
     return Math.max(0, subtotal - discount);
   }, [calculateSubtotal, calculateDiscountAmount]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return;
+    if (saving || submitting.current) return;
     
     const finalItems = items.filter(item => item.serviceId);
 
@@ -303,7 +306,14 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
         (billData as any).createdAt = (bill as Booking).createdAt;
     }
 
-    onSave(withObservedVersion(billData as Bill, bill ? observedVersion(bill) : undefined));
+    submitting.current = true;
+    setIsSubmitting(true);
+    try {
+      await onSave(withObservedVersion(billData as Bill, bill ? observedVersion(bill) : undefined));
+    } finally {
+      submitting.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   const handleBlur = () => {
@@ -548,7 +558,8 @@ const BillEditor: React.FC<BillEditorProps> = ({ bill, onSave, onCancel, service
             <h3 className="text-lg font-bold">Thanh toán</h3>
             <label htmlFor="invoice-discount" className="mt-3 block text-sm font-semibold">Giảm giá</label>
             <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] rounded-lg field-edge bg-background">
-              <input id="invoice-discount" type="number" min="0" value={discountValue}
+              <input id="invoice-discount" type="number" inputMode="numeric" min="0" placeholder="0"
+                value={discountValue === 0 ? '' : String(discountValue)}
                 onChange={event => setDiscountValue(Math.max(0, parseFloat(event.target.value) || 0))}
                 className="min-h-11 w-full bg-transparent px-3 text-base" />
               <select aria-label="Đơn vị giảm giá" value={discountType}
