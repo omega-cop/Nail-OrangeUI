@@ -277,6 +277,25 @@ body:has(.bill-view-dialog[open]) {
 .bill-view-dialog[open] { display: grid; place-items: center; }
 .bill-view-dialog::backdrop { background: rgb(var(--color-overlay) / .68); }
 
+.bill-created-toast {
+    inset-block-start: calc(env(safe-area-inset-top, 0px) + .75rem);
+    inset-inline: max(.75rem, env(safe-area-inset-left, 0px)) max(.75rem, env(safe-area-inset-right, 0px));
+    margin-inline: auto;
+    max-width: calc(100% - max(.75rem, env(safe-area-inset-left, 0px)) - max(.75rem, env(safe-area-inset-right, 0px)));
+    animation: bill-created-toast both cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 320 ms in, 2000 ms visible, 320 ms out. */
+@keyframes bill-created-toast {
+    0% { transform: translateY(-.75rem); opacity: 0; }
+    12.121212%, 87.878788% { transform: translateY(0); opacity: 1; }
+    100% { transform: translateY(-.75rem); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bill-created-toast { animation-name: none; }
+}
+
 .bill-view-panel {
     display: flex;
     flex-direction: column;

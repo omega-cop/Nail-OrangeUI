@@ -11,6 +11,7 @@ interface BillViewModalProps {
   bill: Bill;
   onClose: () => void;
   billTheme?: string;
+  notification?: React.ReactNode;
 }
 
 const receiptRules: Record<string, string> = {
@@ -20,7 +21,7 @@ const receiptRules: Record<string, string> = {
   green: 'border-success',
 };
 
-const BillViewModal: React.FC<BillViewModalProps> = ({ bill, onClose, billTheme = 'default' }) => {
+const BillViewModal: React.FC<BillViewModalProps> = ({ bill, onClose, billTheme = 'default', notification }) => {
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -134,6 +135,7 @@ const BillViewModal: React.FC<BillViewModalProps> = ({ bill, onClose, billTheme 
     <dialog ref={dialogRef} className="bill-view-dialog" aria-labelledby={titleId}
       onCancel={event => { event.preventDefault(); onClose(); }}
       onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+      {notification}
       <div className="bill-view-panel">
         <div className="bill-view-scroll" tabIndex={0} aria-label="Nội dung hóa đơn">
           <div ref={receiptRef} className="bill-receipt bg-surface text-text-main">
